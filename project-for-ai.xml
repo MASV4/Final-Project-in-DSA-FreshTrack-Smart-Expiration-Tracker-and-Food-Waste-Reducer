@@ -103,6 +103,7 @@ services/
   consumption_service.py
   expiration_monitor.py
   fefo_algorithm.py
+  icon_service.py
   inventory_index.py
   recommendation_engine.py
   report_service.py
@@ -114,6 +115,11 @@ static/
     forms.css
     responsive.css
     style.css
+  fonts/
+    Newsreader-400.woff2
+    Newsreader-400i.woff2
+    Newsreader-600.woff2
+    Newsreader-600i.woff2
 templates/
   errors/
     404.html
@@ -156,6 +162,7 @@ tests/
 app.py
 config.py
 forms.py
+PROGRESS.md
 README.md
 requirements.txt
 </directory_structure>
@@ -1008,59 +1015,6 @@ user = db.relationship("User", back_populates="activities")
 food_item = db.relationship("FoodItem", back_populates="activities")
 </file>
 
-<file path="models/food.py">
-class FoodItem(db.Model)
-⋮----
-__tablename__ = "food_inventory"
-__table_args__ = (
-⋮----
-id = db.Column(db.Integer, primary_key=True)
-user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
-food_name = db.Column(db.String(100), nullable=False)
-category = db.Column(db.String(40), nullable=False)
-quantity = db.Column(db.Float, nullable=False)           # quantity still available
-initial_quantity = db.Column(db.Float, nullable=False)   # quantity bought / recorded
-unit = db.Column(db.String(20), nullable=False)
-purchase_date = db.Column(db.Date, nullable=False)
-expiration_date = db.Column(db.Date, nullable=False)
-storage_location = db.Column(db.String(40), nullable=False)
-# Total estimated price paid for `initial_quantity`.
-estimated_price = db.Column(db.Float, nullable=False, default=0.0)
-image_filename = db.Column(db.String(120))
-notes = db.Column(db.String(500))
-is_completed = db.Column(db.Boolean, nullable=False, default=False)
-is_sample = db.Column(db.Boolean, nullable=False, default=False)
-created_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
-updated_at = db.Column(db.DateTime, nullable=False, default=datetime.now,
-⋮----
-owner = db.relationship("User", back_populates="foods")
-activities = db.relationship("FoodActivity", back_populates="food_item",
-⋮----
-# ---- derived values -------------------------------------------------
-⋮----
-@property
-    def status(self)
-⋮----
-@property
-    def days_left(self) -> int
-⋮----
-@property
-    def unit_price(self) -> float
-⋮----
-"""Estimated price of ONE unit (total price / purchased quantity)."""
-⋮----
-@property
-    def remaining_value(self) -> float
-⋮----
-@property
-    def is_active(self) -> bool
-⋮----
-@property
-    def icon(self) -> str
-⋮----
-def __repr__(self)
-</file>
-
 <file path="models/notification.py">
 TITLES = {
 ⋮----
@@ -1595,21 +1549,6 @@ fig = _fig()
 path = Path(folder) / f"u{user_id}_{name}.png"
 </file>
 
-<file path="services/constants.py">
-"""Shared option lists used by forms, services and templates."""
-⋮----
-CATEGORY_ICONS = {
-CATEGORIES = list(CATEGORY_ICONS)
-⋮----
-UNITS = ["Pieces", "Kilograms", "Grams", "Liters", "Milliliters", "Packs", "Bottles",
-LOCATIONS = ["Refrigerator", "Freezer", "Pantry", "Kitchen Cabinet", "Other"]
-DISPOSAL_REASONS = ["Expired", "Spoiled", "Excess Food", "Damaged", "Other"]
-⋮----
-# Activity types stored in food_activity_history.activity_type
-ACTIVITY_LABELS = {
-CONSUMPTION_TYPES = ("consumed", "partially_consumed")
-</file>
-
 <file path="services/consumption_service.py">
 """Inventory/activity updates that must succeed or fail together (one transaction)."""
 ⋮----
@@ -1786,6 +1725,68 @@ heap = MinHeap.heapify([e for e in entries if not e.status.is_expired],
 def fefo_for_user(user_id: int, ref=None) -> FefoResult
 ⋮----
 items = FoodItem.query.filter_by(user_id=user_id, is_completed=False).all()
+</file>
+
+<file path="services/icon_service.py">
+"""Icon service – reads Lucide SVG files from static/icons/ and returns them
+as Jinja2 Markup so they render inline and inherit currentColor.
+
+Design decisions:
+- Allowlist: only names that exist as files in ICONS_DIR are accepted.
+  User input is never passed here, but the allowlist makes it explicit.
+- Cache: each file is read once per process lifetime.
+- The raw SVG is modified in two ways before serving:
+    1. All fill="..." attributes are removed and fill is set via CSS class.
+    2. width/height attributes are removed; sizing comes from CSS.
+- aria-hidden="true" is NOT added here; the caller must add it on decorative
+  use or pair it with an aria-label on icon-only controls.
+"""
+⋮----
+ICONS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "icons")
+⋮----
+_cache: dict[str, str] = {}
+⋮----
+def _load(name: str) -> str
+⋮----
+"""Load, clean and cache one SVG file. Returns the raw SVG string."""
+⋮----
+path = os.path.join(ICONS_DIR, f"{name}.svg")
+⋮----
+svg = fh.read().strip()
+# Remove width/height attrs so CSS controls size
+svg = re.sub(r'\s*(width|height)="[^"]*"', "", svg)
+# Remove any hardcoded stroke color (Lucide uses currentColor already, but be safe)
+svg = re.sub(r'\s*stroke="(?!currentColor)[^"]*"', ' stroke="currentColor"', svg)
+# Remove any fill color other than none/currentColor
+svg = re.sub(r'\s*fill="(?!none|currentColor)[^"]*"', ' fill="none"', svg)
+⋮----
+# Allowlist: populated at first call from the directory listing
+_allowlist: set[str] | None = None
+⋮----
+def _get_allowlist() -> set[str]
+⋮----
+_allowlist = {
+⋮----
+"""Return inline SVG Markup for icon `name`.
+
+    Args:
+        name:        Icon file name without .svg extension.
+        size:        "sm" | "md" | "lg" – maps to CSS class.
+        extra_class: Additional CSS classes for the <svg> element.
+        aria_hidden: True for decorative icons (default). Set False and
+                     supply aria_label for standalone icon controls.
+        aria_label:  Used when aria_hidden=False.
+    """
+⋮----
+# Fail visibly during development, silently in prod (return empty)
+⋮----
+svg = _load(name)
+classes = f"icon icon-{size}"
+⋮----
+aria_attrs = 'aria-hidden="true"' if aria_hidden else f'aria-label="{aria_label}"'
+⋮----
+# Inject class and aria attrs into the opening <svg> tag
+svg = svg.replace("<svg ", f'<svg class="{classes}" {aria_attrs} ', 1)
 </file>
 
 <file path="services/inventory_index.py">
@@ -1991,289 +1992,6 @@ act = stack.pop()
 item = db.session.get(FoodItem, act.food_item_id) if act.food_item_id else None
 </file>
 
-<file path="static/css/dashboard.css">
-/* Dashboard, lists, tables, analytics */
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
-.stat { display: flex; align-items: center; gap: .9rem; background: var(--white); border-radius: var(--radius); padding: 1.1rem 1.2rem;
-a.stat:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(38, 51, 42, .12); transition: .15s; color: inherit; }
-.stat-icon { font-size: 1.9rem; flex: none; }
-.stat strong { display: block; font-size: 1.75rem; line-height: 1.1; } .stat strong.smaller { font-size: 1.1rem; }
-.stat small { color: var(--muted); display: block; } .stat small em { font-style: normal; font-size: .78rem; }
-.stat-soon { border-left-color: var(--orange); } .stat-expired { border-left-color: var(--red); }
-.stat-safe { border-left-color: var(--forest); } .stat-money { border-left-color: var(--yellow); } .stat-saved { border-left-color: #43a047; }
-⋮----
-.item-list, .fefo-list, .notif-list, .plain-list, .rec-list { list-style: none; margin: 0; padding: 0; }
-.item-list li, .fefo-list li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .65rem 0; border-bottom: 1px solid var(--border); }
-.item-list li:last-child, .fefo-list li:last-child { border-bottom: 0; }
-.item-main { display: flex; align-items: center; gap: .75rem; text-decoration: none; color: inherit; min-width: 0; }
-.item-main strong, .item-main small { display: block; } .item-main small { color: var(--muted); }
-.item-side { display: flex; flex-direction: column; align-items: flex-end; gap: .2rem; text-align: right; }
-.fefo-list .item-main { flex: 1; }
-.rank { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--light); color: var(--forest-dark); font-weight: 700; font-size: .85rem; flex: none; }
-.mini-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem; margin-bottom: .75rem; }
-.mini-stats div { background: var(--bg); border-radius: 12px; padding: .8rem 1rem; }
-.mini-stats strong { display: block; font-size: 1.4rem; } .mini-stats small { color: var(--muted); }
-.mini-stats .good strong { color: var(--forest); } .mini-stats .bad strong { color: var(--dark-red); }
-.quick-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; }
-.welcome { background: linear-gradient(135deg, var(--light), #fff); }
-.notif-list .notif { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; padding: .8rem 1rem; margin-bottom: .6rem; border-radius: 12px; background: var(--bg); border-left: 5px solid var(--sage); }
-.notif p { margin: .15rem 0 .1rem; font-size: .92rem; color: var(--muted); }
-.notif.unread { background: #fff; box-shadow: var(--shadow); }
-.notif-expired { border-left-color: var(--red); } .notif-critical { border-left-color: var(--dark-red); } .notif-soon { border-left-color: var(--orange); }
-.detail-title { display: flex; align-items: center; gap: 1rem; } .detail-title h1 { margin: 0; }
-.details { display: grid; grid-template-columns: 9rem 1fr; gap: .5rem 1rem; margin: 0; } .details dt { color: var(--muted); } .details dd { margin: 0; }
-.plain-list li { display: flex; justify-content: space-between; padding: .45rem 0; border-bottom: 1px solid var(--border); }
-.rec { padding: .8rem 1rem; border-radius: 12px; margin-bottom: .6rem; border-left: 5px solid var(--sage); background: var(--bg); }
-.rec-danger { border-left-color: var(--red); background: #fdeeee; } .rec-warn { border-left-color: var(--orange); background: #fff6ea; }
-.rec-info { border-left-color: #5b8def; background: #f0f5ff; } .rec-tip { border-left-color: var(--forest); background: var(--light); }
-⋮----
-/* Tables */
-.table-card { padding: 1.25rem 0 0; overflow: hidden; } .table-card > h2 { padding: 0 1.4rem; }
-.table-wrap { overflow-x: auto; }
-.table { width: 100%; border-collapse: collapse; font-size: .93rem; }
-.table th { text-align: left; background: var(--light); color: var(--forest-dark); font-weight: 700; padding: .7rem 1rem; white-space: nowrap; font-size: .82rem; text-transform: uppercase; letter-spacing: .03em; }
-.table td { padding: .75rem 1rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
-.table tbody tr:hover { background: #fafcf8; }
-.table .actions { white-space: nowrap; } .table .actions .btn { margin: 2px 0; }
-.row-expired td:first-child { border-left: 5px solid var(--red); } .row-critical td:first-child { border-left: 5px solid var(--dark-red); }
-.row-soon td:first-child { border-left: 5px solid var(--orange); } .row-upcoming td:first-child { border-left: 5px solid var(--yellow); }
-.row-safe td:first-child { border-left: 5px solid var(--forest); } .row-done { opacity: .65; }
-⋮----
-/* Charts */
-.chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
-.chart-card { margin: 0 0 1.25rem; padding: .75rem; text-align: center; }
-.chart-card img { width: 100%; border-radius: 10px; }
-.definitions ul { padding-left: 1.2rem; margin: 0; } .definitions li { margin-bottom: .45rem; color: var(--muted); } .definitions strong { color: var(--charcoal); }
-⋮----
-.undo-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .8rem 1.25rem; }
-</file>
-
-<file path="static/css/forms.css">
-/* Forms */
-.form-group { margin-bottom: 1rem; }
-.form-group > label { display: block; font-weight: 600; margin-bottom: .3rem; font-size: .92rem; }
-.input, select.input, textarea.input { width: 100%; padding: .65rem .85rem; border: 1.5px solid var(--border); border-radius: 12px; font: inherit;
-.input:focus { outline: none; border-color: var(--forest); box-shadow: 0 0 0 3px rgba(46, 125, 50, .18); }
-textarea.input { resize: vertical; min-height: 5rem; }
-input[type=file].input { padding: .5rem; }
-.has-error .input { border-color: var(--red); background: #fffafa; }
-.field-error { color: var(--dark-red); font-size: .85rem; margin: .3rem 0 0; font-weight: 500; }
-.hint { color: var(--muted); font-size: .82rem; margin: .3rem 0 0; }
-.check-label { display: flex; align-items: center; gap: .6rem; font-weight: 500; cursor: pointer; }
-.check-label input { width: 1.1rem; height: 1.1rem; accent-color: var(--forest); }
-.form-card { max-width: 860px; } .form-card.narrow { max-width: 520px; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.25rem; } .span-2 { grid-column: span 2; }
-.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .8rem; }
-.current-image { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
-.filter-bar { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: flex-end; padding: 1rem 1.25rem; }
-.filter-bar .form-group { margin: 0; min-width: 130px; } .filter-bar .grow { flex: 1 1 220px; }
-.filter-bar .btn-row { padding-bottom: 1px; }
-.report-form .btn { margin-top: .25rem; }
-</file>
-
-<file path="static/css/responsive.css">
-/* Responsive: tablet <= 1100px, mobile <= 800px. The mobile menu is a pure-CSS checkbox toggle. */
-@media (max-width: 1100px) {
-⋮----
-.main { padding: 1.5rem 1.25rem 3rem; }
-.grid-2, .chart-grid { grid-template-columns: 1fr; }
-.hero { grid-template-columns: 1fr; } .hero h1 { font-size: 2.5rem; }
-.feature-grid { grid-template-columns: repeat(2, 1fr); } .steps { grid-template-columns: repeat(2, 1fr); }
-⋮----
-@media (max-width: 900px) {
-⋮----
-.topbar { display: flex; align-items: center; gap: .75rem; position: sticky; top: 0; z-index: 20; background: #fff; border-bottom: 1px solid var(--border); padding: .6rem 1rem; }
-.topbar .brand { font-size: 1.15rem; flex: 1; }
-.hamburger { font-size: 1.5rem; cursor: pointer; padding: .1rem .5rem; border-radius: 8px; line-height: 1; }
-.nav-toggle:focus-visible ~ .topbar .hamburger { outline: 3px solid var(--yellow); }
-.topbar-add { background: var(--yellow); color: var(--charcoal); width: 2.2rem; height: 2.2rem; display: grid; place-items: center; border-radius: 10px; text-decoration: none; font-weight: 800; font-size: 1.2rem; }
-.sidebar { transform: translateX(-105%); transition: transform .2s ease; box-shadow: 6px 0 24px rgba(0, 0, 0, .15); width: min(82vw, 300px); }
-.nav-toggle:checked ~ .sidebar { transform: none; }
-.nav-toggle:checked ~ .nav-overlay { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 25; }
-.main { margin-left: 0; }
-⋮----
-@media (max-width: 800px) {
-⋮----
-h1 { font-size: 1.5rem; }
-.public-header, .public-main { padding-left: 1rem; padding-right: 1rem; }
-.hero h1 { font-size: 2.1rem; } .feature-grid, .steps { grid-template-columns: 1fr; }
-.art-soon, .art-safe { margin-left: 0; }
-.form-grid { grid-template-columns: 1fr; } .span-2 { grid-column: auto; }
-.details { grid-template-columns: 7rem 1fr; }
-.stat-grid { grid-template-columns: repeat(2, 1fr); }
-.stat { flex-direction: column; align-items: flex-start; gap: .3rem; padding: .9rem; } .stat strong { font-size: 1.4rem; }
-.quick-actions, .mini-stats { grid-template-columns: 1fr 1fr; }
-.filter-bar .form-group { flex: 1 1 140px; }
-/* tables become stacked cards */
-.table thead { display: none; }
-.table, .table tbody, .table tr, .table td { display: block; width: 100%; }
-.table tr { border-bottom: 8px solid var(--bg); padding: .5rem .25rem; }
-.table td { border: 0; padding: .3rem 1rem; display: flex; justify-content: space-between; gap: 1rem; text-align: right; }
-.table td::before { content: attr(data-label); font-weight: 700; color: var(--muted); font-size: .78rem; text-transform: uppercase; text-align: left; flex: none; }
-.table td.actions { flex-wrap: wrap; justify-content: flex-end; }
-.row-expired td:first-child, .row-critical td:first-child, .row-soon td:first-child, .row-upcoming td:first-child, .row-safe td:first-child { border-left: 0; }
-.row-expired, .row-critical, .row-soon, .row-upcoming, .row-safe { border-left: 5px solid var(--sage); }
-.row-expired { border-left-color: var(--red) !important; } .row-critical { border-left-color: var(--dark-red) !important; }
-.row-soon { border-left-color: var(--orange) !important; } .row-upcoming { border-left-color: var(--yellow) !important; } .row-safe { border-left-color: var(--forest) !important; }
-⋮----
-@media (max-width: 420px) { .stat-grid { grid-template-columns: 1fr; } .page-head .btn { width: 100%; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-</file>
-
-<file path="static/css/style.css">
-/* FreshTrack – base, layout, components */
-:root {
-*, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-h1, h2, h3 { line-height: 1.2; margin: 0 0 .5rem; color: var(--charcoal); }
-h1 { font-size: 1.85rem; } h2 { font-size: 1.2rem; } h3 { font-size: 1.05rem; }
-a { color: var(--forest); } a:hover { color: var(--forest-dark); }
-p { margin: 0 0 .75rem; }
-img { max-width: 100%; height: auto; }
-small, .small { font-size: .85rem; } .muted { color: var(--muted); } .block { display: block; }
-.center { text-align: center; } .break { word-break: break-all; } .pad { padding: 0 1.25rem 1rem; }
-:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
-⋮----
-/* ---------- App shell ---------- */
-.nav-toggle { position: absolute; opacity: 0; pointer-events: none; }
-.sidebar { position: fixed; inset: 0 auto 0 0; width: var(--sidebar-w); background: var(--white);
-.main { margin-left: var(--sidebar-w); padding: 2rem 2.25rem 3rem; max-width: 1280px; }
-.topbar, .nav-overlay { display: none; }
-.brand { display: flex; align-items: center; gap: .5rem; font-weight: 800; font-size: 1.3rem;
-.brand-leaf { font-size: 1.5rem; }
-.sidebar nav { display: flex; flex-direction: column; gap: .2rem; flex: 1; }
-.nav-link { display: flex; align-items: center; gap: .75rem; padding: .65rem .85rem; border-radius: 12px;
-.nav-link:hover { background: var(--light); }
-.nav-link.active { background: var(--forest); color: #fff; }
-.nav-icon { width: 1.4rem; text-align: center; }
-.nav-count { margin-left: auto; background: var(--red); color: #fff; border-radius: 999px;
-.logout-form { margin: 0; }
-.nav-button { width: 100%; background: none; border: 0; font: inherit; cursor: pointer; text-align: left; }
-.sidebar-user { display: flex; align-items: center; gap: .7rem; border-top: 1px solid var(--border); padding-top: 1rem; min-width: 0; }
-.sidebar-user div { min-width: 0; } .sidebar-user strong, .sidebar-user small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sidebar-user small { color: var(--muted); }
-.avatar { flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--sage);
-⋮----
-.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;
-.page-head p { margin: 0; }
-.section-title { margin: 1.75rem 0 .75rem; }
-⋮----
-/* ---------- Buttons ---------- */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; border: 1.5px solid transparent;
-.btn:active { transform: translateY(1px); }
-.btn-primary { background: var(--forest); color: #fff; } .btn-primary:hover { background: var(--forest-dark); color: #fff; box-shadow: var(--shadow); }
-.btn-accent { background: var(--yellow); color: var(--charcoal); } .btn-accent:hover { background: #efbd45; color: var(--charcoal); box-shadow: var(--shadow); }
-.btn-ghost { background: var(--white); color: var(--forest); border-color: var(--sage); } .btn-ghost:hover { background: var(--light); }
-.btn-danger { background: var(--red); color: #fff; } .btn-danger:hover { background: var(--dark-red); color: #fff; }
-.btn-danger-ghost { background: var(--white); color: var(--dark-red); border-color: #f0b8b8; } .btn-danger-ghost:hover { background: #fdeeee; color: var(--dark-red); }
-.btn-sm { padding: .4rem .7rem; font-size: .85rem; border-radius: 10px; }
-.btn-lg { padding: .9rem 1.6rem; font-size: 1.05rem; } .btn-block { width: 100%; }
-.btn-row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
-.btn-stack { display: flex; flex-direction: column; gap: .6rem; }
-.inline-form { display: inline; margin: 0; }
-⋮----
-/* ---------- Cards ---------- */
-.card { background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1.25rem 1.4rem;
-.card-head { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .75rem; }
-.card-head h2 { margin: 0; } .card-head a { font-size: .9rem; font-weight: 600; text-decoration: none; }
-.card-danger { border-left: 6px solid var(--red); } .card-critical { border-left: 6px solid var(--dark-red); }
-.card-soon { border-left: 6px solid var(--orange); } .card-upcoming { border-left: 6px solid var(--yellow); }
-.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.25rem; align-items: start; }
-.count { display: inline-block; background: var(--light); color: var(--forest-dark); border-radius: 999px; padding: 0 .6rem; font-size: .8rem; vertical-align: middle; }
-.callout { background: var(--light); border-radius: 12px; padding: .75rem 1rem; margin: 1rem 0 0; }
-.callout.warn { background: #fff3e0; }
-.notice { background: #fff8e1; border: 1px solid var(--yellow); border-radius: 12px; padding: .75rem 1rem; margin-top: 1rem; font-size: .9rem; }
-.confirm-card { max-width: 560px; margin: 4rem auto; }
-.confirm-card .btn-row { margin-top: 1.25rem; }
-⋮----
-/* ---------- Flash ---------- */
-.flashes { display: grid; gap: .5rem; margin-bottom: 1.25rem; }
-.flash { padding: .8rem 1.1rem; border-radius: 12px; border-left: 5px solid; background: var(--white); box-shadow: var(--shadow); font-weight: 500; }
-.flash-success { border-color: var(--forest); background: var(--light); }
-.flash-error { border-color: var(--red); background: #fdeeee; }
-.flash-info { border-color: var(--sage); } .flash-warning { border-color: var(--orange); background: #fff3e0; }
-⋮----
-/* ---------- Badges & status ---------- */
-.badge { display: inline-block; padding: .15rem .65rem; border-radius: 999px; font-size: .76rem; font-weight: 700; white-space: nowrap; }
-.badge-expired { background: var(--red); color: #fff; }
-.badge-critical { background: var(--dark-red); color: #fff; }
-.badge-soon { background: var(--orange); color: #fff; }
-.badge-upcoming { background: var(--yellow); color: var(--charcoal); }
-.badge-safe { background: var(--forest); color: #fff; }
-.badge-done, .badge-act-notification { background: #e3e8e2; color: var(--muted); }
-.badge-new { background: var(--forest); color: #fff; }
-.badge-act-added { background: #dff0e0; color: var(--forest-dark); }
-.badge-act-edited { background: #e5ecf7; color: #2c4a7a; }
-.badge-act-consumed, .badge-act-partially_consumed { background: var(--forest); color: #fff; }
-.badge-act-discarded { background: var(--red); color: #fff; }
-.badge-act-expired { background: var(--dark-red); color: #fff; }
-.tag-sample { background: #ede7f6; color: #5e35b1; font-size: .68rem; font-weight: 700; padding: .1rem .45rem; border-radius: 6px; text-transform: uppercase; letter-spacing: .04em; vertical-align: middle; }
-.days { font-weight: 700; font-size: .85rem; }
-.days-expired, .days-critical { color: var(--dark-red); } .days-soon { color: #c0651a; } .days-upcoming { color: #9a7400; } .days-safe { color: var(--forest); }
-⋮----
-/* ---------- Thumbnails ---------- */
-.thumb { width: 42px; height: 42px; border-radius: 12px; object-fit: cover; flex: none; background: var(--light); }
-.thumb-icon { display: inline-grid; place-items: center; font-size: 1.4rem; }
-.thumb-lg { width: 96px; height: 96px; }
-.empty { text-align: center; padding: 2rem 1rem; color: var(--muted); }
-.empty h3 { color: var(--charcoal); } .empty-icon { font-size: 2.8rem; }
-⋮----
-/* ---------- Public pages ---------- */
-.public-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 2rem; max-width: 1180px; margin: 0 auto; }
-.public-nav { display: flex; gap: .5rem; }
-.public-main { max-width: 1180px; margin: 0 auto; padding: 1rem 2rem 3rem; }
-.public-footer { text-align: center; color: var(--muted); padding: 2rem 1rem; border-top: 1px solid var(--border); }
-.auth-card { max-width: 440px; margin: 2rem auto; background: var(--white); border-radius: 20px; padding: 2rem; box-shadow: var(--shadow); border: 1px solid var(--border); }
-.auth-links { text-align: center; margin: 1rem 0 0; font-size: .95rem; }
-.hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 2.5rem; align-items: center; padding: 2.5rem 0 3rem; }
-.hero h1 { font-size: 3.1rem; letter-spacing: -.03em; margin: 1rem 0; } .hero h1 em { color: var(--forest); font-style: normal; }
-.hero p { font-size: 1.12rem; color: var(--muted); max-width: 34rem; }
-.hero-cta { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1.5rem; }
-.pill { background: var(--light); color: var(--forest-dark); font-weight: 600; padding: .35rem .9rem; border-radius: 999px; font-size: .9rem; }
-.hero-art { background: linear-gradient(145deg, var(--light), #d3e6d1); border-radius: 28px; padding: 2rem 1.5rem; display: grid; gap: 1rem; }
-.art-card { background: #fff; border-radius: 16px; padding: .9rem 1.1rem; display: flex; align-items: center; gap: .9rem; box-shadow: var(--shadow); border-left: 6px solid var(--sage); }
-.art-card > span { font-size: 2rem; } .art-card div { flex: 1; } .art-card strong, .art-card small { display: block; } .art-card small { color: var(--muted); }
-.art-card em { font-style: normal; font-weight: 700; font-size: .8rem; }
-.art-critical { border-color: var(--dark-red); } .art-critical em { color: var(--dark-red); }
-.art-soon { border-color: var(--orange); margin-left: 1.5rem; } .art-soon em { color: #c0651a; }
-.art-safe { border-color: var(--forest); margin-left: 3rem; } .art-safe em { color: var(--forest); }
-.features, .how { padding: 2rem 0; } .features h2, .how h2 { font-size: 1.7rem; text-align: center; margin-bottom: 1.5rem; }
-.feature-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
-.feature { background: #fff; border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; box-shadow: var(--shadow); }
-.feature span { font-size: 2rem; } .feature p { color: var(--muted); margin: 0; }
-.steps { list-style: none; counter-reset: s; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; padding: 0; max-width: 900px; margin: 0 auto; }
-.steps li { counter-increment: s; background: #fff; border-radius: var(--radius); padding: 1.1rem; border: 1px solid var(--border); }
-.steps li::before { content: counter(s); display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: var(--forest); color: #fff; font-weight: 700; margin-bottom: .5rem; }
-.disclaimer { text-align: center; color: var(--muted); font-size: .9rem; max-width: 640px; margin: 1.5rem auto 0; }
-</file>
-
-<file path="templates/errors/404.html">
-{% extends "public_base.html" %}
-{% block title %}Page not found{% endblock %}
-{% block content %}
-<div class="auth-card center">
-  <div class="empty-icon">🥬</div>
-  <h1>404 – Not found</h1>
-  <p class="muted">We couldn't find that page, or it doesn't belong to your account.</p>
-  <a class="btn btn-primary" href="{{ url_for('main.landing') }}">Back to FreshTrack</a>
-</div>
-{% endblock %}
-</file>
-
-<file path="templates/errors/500.html">
-{% extends "public_base.html" %}
-{% block title %}Something went wrong{% endblock %}
-{% block content %}
-<div class="auth-card center">
-  <div class="empty-icon">🍂</div>
-  <h1>Something went wrong</h1>
-  <p class="muted">{{ message or "An unexpected error occurred. Nothing was lost; please try again." }}</p>
-  <a class="btn btn-primary" href="{{ url_for('main.landing') }}">Back to FreshTrack</a>
-</div>
-{% endblock %}
-</file>
-
 <file path="templates/_flashes.html">
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
@@ -2313,55 +2031,6 @@ small, .small { font-size: .85rem; } .muted { color: var(--muted); } .block { di
 </form>
 </file>
 
-<file path="templates/_macros.html">
-{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
-
-{% macro badge(status) %}<span class="badge badge-{{ status.css }}">{{ status.label }}</span>{% endmacro %}
-
-{% macro priority(status) %}<span class="badge badge-{{ status.css }}">{{ status.priority }}</span>{% endmacro %}
-
-{% macro sample_tag(item) %}{% if item.is_sample %}<span class="tag-sample" title="Demo record">Sample</span>{% endif %}{% endmacro %}
-
-{% macro thumb(item) %}
-  {% if item.image_filename %}
-    <img class="thumb" src="{{ url_for('inventory.uploaded_file', filename=item.image_filename) }}" alt="{{ item.food_name }}" loading="lazy">
-  {% else %}
-    <span class="thumb thumb-icon" aria-hidden="true">{{ item.icon }}</span>
-  {% endif %}
-{% endmacro %}
-
-{% macro field(f, hint=None, extra_class='') %}
-  <div class="form-group {{ extra_class }} {% if f.errors %}has-error{% endif %}">
-    {{ f.label }}
-    {{ f(class="input", **kwargs) }}
-    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
-    {% for e in f.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
-  </div>
-{% endmacro %}
-
-{% macro check(f, hint=None) %}
-  <div class="form-group form-check {% if f.errors %}has-error{% endif %}">
-    <label class="check-label">{{ f() }} <span>{{ f.label.text }}</span></label>
-    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
-    {% for e in f.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
-  </div>
-{% endmacro %}
-
-{% macro empty(icon, title, text) %}
-  <div class="empty"><div class="empty-icon" aria-hidden="true">{{ icon }}</div><h3>{{ title }}</h3><p>{{ caller() if caller else text }}</p></div>
-{% endmacro %}
-
-{# Row of one-click actions for an inventory item (used in tables) #}
-{% macro consume_buttons(item, next_url) %}
-  <form method="post" action="{{ url_for('consumption.consume', item_id=item.id) }}" class="inline-form">
-    {{ csrf() }}<input type="hidden" name="next" value="{{ next_url }}">
-    <button class="btn btn-primary btn-sm" type="submit">✓ Mark as Consumed</button>
-  </form>
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('consumption.partial', item_id=item.id, next=next_url) }}">Partial</a>
-  <a class="btn btn-ghost btn-sm" href="{{ url_for('consumption.discard', item_id=item.id, next=next_url) }}">Discard</a>
-{% endmacro %}
-</file>
-
 <file path="templates/add_food.html">
 {% extends "base.html" %}
 {% block title %}Add Food Item{% endblock %}
@@ -2370,241 +2039,6 @@ small, .small { font-size: .85rem; } .muted { color: var(--muted); } .block { di
 {% set submit_label = 'Add to inventory' %}{% set cancel_url = url_for('inventory.list_items') %}
 {% include "_food_form.html" %}
 {% endblock %}
-</file>
-
-<file path="templates/alerts.html">
-{% extends "base.html" %}
-{% from "_macros.html" import badge, priority, thumb, sample_tag, empty, csrf %}
-{% block title %}Expiration Alerts{% endblock %}
-{% block content %}
-<div class="page-head"><div><h1>Expiration Alerts</h1>
-  <p class="muted">Statuses update automatically from today's date. Notifications are generated whenever you use the app.</p></div></div>
-
-{% macro group(title, entries, css) %}
-  {% if entries %}
-  <section class="card card-{{ css }}">
-    <h2>{{ title }} <span class="count">{{ entries|length }}</span></h2>
-    <ul class="item-list">
-      {% for e in entries %}
-      <li><a class="item-main" href="{{ url_for('inventory.view', item_id=e.item.id) }}">{{ thumb(e.item) }}<div><strong>{{ e.item.food_name }}</strong> {{ sample_tag(e.item) }}<small>{{ e.item.expiration_date|d }} · {{ e.item.quantity|qty }} {{ e.item.unit|lower }} · {{ e.item.storage_location }}</small></div></a>
-        <div class="item-side"><span class="days days-{{ e.status.css }}">{{ e.status.days_text }}</span>{{ badge(e.status) }}</div></li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endif %}
-{% endmacro %}
-
-{{ group('⚠️ Expired (inspect or discard)', fefo.expired, 'expired') }}
-{{ group('🔥 Critical: expires within 2 days', groups.critical, 'critical') }}
-{{ group('⏳ Expiring soon: 3–5 days', groups.soon, 'soon') }}
-{{ group('📅 Upcoming: 6–7 days', groups.upcoming, 'upcoming') }}
-{% if not fefo.expired and not groups.critical and not groups.soon and not groups.upcoming %}
-  <section class="card">{{ empty('🎉', 'No expiration concerns', 'Nothing is expired or expiring within 7 days.') }}</section>
-{% endif %}
-
-<section class="card" id="notifications">
-  <div class="card-head"><h2>🔔 Notification Center {% if unread_count %}<span class="count">{{ unread_count }} unread</span>{% endif %}</h2>
-    <div class="btn-row">
-      <a class="btn btn-ghost btn-sm" href="{{ url_for('expiration.alerts', filter='all' if only_unread else 'unread') }}">{{ 'Show all' if only_unread else 'Show unread only' }}</a>
-      {% if unread_count %}<form method="post" action="{{ url_for('notifications.mark_all_read') }}" class="inline-form">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Mark all as read</button></form>{% endif %}
-    </div></div>
-  {% if notifs %}
-  <ul class="notif-list">
-    {% for n in notifs %}
-    <li class="notif notif-{{ n.css }} {{ '' if n.is_read else 'unread' }}">
-      <div><strong>{{ n.title }}: {{ n.food_name }}</strong> {% if not n.is_read %}<span class="badge badge-new">Unread</span>{% else %}<span class="badge badge-done">Read</span>{% endif %}
-        <p>{{ n.message }}</p><small class="muted">{{ n.created_at|dt }}</small></div>
-      {% if not n.is_read %}<form method="post" action="{{ url_for('notifications.mark_read', notif_id=n.id) }}">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Mark as read</button></form>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}{{ empty('📭', 'No notifications', 'You will be notified when food is within ' ~ current_user.alert_days ~ ' day(s) of expiring, expires today, or has expired.') }}{% endif %}
-</section>
-{% endblock %}
-</file>
-
-<file path="templates/algorithms.html">
-{% extends "base.html" %}
-{% from "_macros.html" import csrf %}
-{% block title %}Algorithm Lab{% endblock %}
-{% block content %}
-<div class="page-head"><div><h1>Algorithm Lab</h1>
-  <p class="muted">Which data structures FreshTrack uses, why, and how the alternatives compare on the same data.</p></div>
-  <form method="post" action="{{ url_for('algorithms.run') }}">{{ csrf() }}<button class="btn btn-primary" type="submit">▶ Run full benchmark (100 / 1,000 / 10,000)</button></form></div>
-
-<section class="card">
-  <h2>Where each DSA concept is used</h2>
-  <div class="table-wrap"><table class="table"><thead><tr><th>Concept</th><th>Used for</th><th>File</th><th>Cost</th></tr></thead><tbody>
-    <tr><td><strong>Min-heap (priority queue)</strong></td><td>FEFO order, Consume First list and dashboard top 5</td><td><code>services/dsa/min_heap.py</code>, <code>fefo_algorithm.py</code></td><td>push/pop O(log n), heapify O(n)</td></tr>
-    <tr><td><strong>AVL tree (self-balancing BST)</strong></td><td>Name index: sort by name, duplicate-purchase detection</td><td><code>services/dsa/avl_tree.py</code>, <code>inventory_index.py</code></td><td>search/insert/delete O(log n)</td></tr>
-    <tr><td><strong>Linked stack (LIFO)</strong></td><td>“Undo last action” on the History page</td><td><code>services/dsa/linked_stack.py</code>, <code>undo_service.py</code></td><td>push/pop/peek O(1)</td></tr>
-    <tr><td><strong>Insertion / merge / heap sort</strong></td><td>Compared below (heap sort is the FEFO ordering)</td><td><code>services/dsa/sorting.py</code></td><td>O(n²) / O(n log n) / O(n log n)</td></tr>
-    <tr><td><strong>Linear / binary search</strong></td><td>Compared against the AVL lookup</td><td><code>services/dsa/searching.py</code></td><td>O(n) / O(log n)</td></tr>
-  </tbody></table></div>
-</section>
-
-<h2 class="section-title">Measured results (best of runs, milliseconds)</h2>
-<div class="grid-2">
-<section class="card"><h2>1. Ordering the inventory</h2>
-  <div class="table-wrap"><table class="table"><thead><tr><th>n</th><th>Insertion</th><th>Merge</th><th>Heap</th><th>sorted()</th></tr></thead><tbody>
-  {% for r in res.sort %}<tr><td>{{ '{:,}'.format(r.n) }}</td><td>{{ '%.3f'|format(r.insertion) }}</td><td>{{ '%.3f'|format(r.merge) }}</td><td>{{ '%.3f'|format(r.heap) }}</td><td>{{ '%.3f'|format(r.builtin) }}</td></tr>{% endfor %}</tbody></table></div>
-  <img src="{{ url_for('algorithms.chart', name='sorting') }}" alt="Sorting benchmark chart" width="704" height="440"></section>
-<section class="card"><h2>2. Picking the 5 most urgent</h2>
-  <div class="table-wrap"><table class="table"><thead><tr><th>n</th><th>Sort, then slice</th><th>Heap top-5</th></tr></thead><tbody>
-  {% for r in res.topk %}<tr><td>{{ '{:,}'.format(r.n) }}</td><td>{{ '%.3f'|format(r.sort_then_slice) }}</td><td>{{ '%.3f'|format(r.heap) }}</td></tr>{% endfor %}</tbody></table></div>
-  <img src="{{ url_for('algorithms.chart', name='topk') }}" alt="Top-k benchmark chart" width="704" height="440"></section>
-</div>
-<section class="card"><h2>3. Finding items by name ({{ res.lookups }} lookups averaged)</h2>
-  <div class="table-wrap"><table class="table"><thead><tr><th>n</th><th>Linear (ms/lookup)</th><th>Binary (ms/lookup)</th><th>AVL (ms/lookup)</th><th>AVL build (ms)</th><th>AVL height</th></tr></thead><tbody>
-  {% for r in res.search %}<tr><td>{{ '{:,}'.format(r.n) }}</td><td>{{ '%.5f'|format(r.linear) }}</td><td>{{ '%.5f'|format(r.binary) }}</td><td>{{ '%.5f'|format(r.avl) }}</td><td>{{ '%.2f'|format(r.avl_build) }}</td><td>{{ r.avl_height }}</td></tr>{% endfor %}</tbody></table></div>
-  <img src="{{ url_for('algorithms.chart', name='search') }}" alt="Search benchmark chart" width="704" height="440"></section>
-
-<section class="card definitions"><h2>What the numbers say (at n = {{ '{:,}'.format(v.n) }})</h2>
-<ul>
-  <li><strong>Insertion sort is the wrong choice</strong>: about {{ '%.0f'|format(v.insertion_vs_merge) }}× slower than merge sort and {{ '%.0f'|format(v.insertion_vs_heap) }}× slower than heap sort, and the gap grows with n (quadratic vs n log n).</li>
-  <li><strong>Why a heap for FEFO</strong>: merge sort is a little faster for a one-off full sort, but FEFO needs a <em>priority queue</em>: new items arrive and the next-to-expire item is needed repeatedly. A heap inserts in O(log n) instead of re-sorting, and top-5 is several times faster than sorting everything.</li>
-  <li><strong>Why an AVL tree for names</strong>: linear search is about {{ '%.0f'|format(v.linear_vs_avl) }}× slower than an AVL lookup. A sorted array + binary search is just as fast to <em>read</em>, but costs O(n) to insert; the AVL tree keeps both lookups and inserts at O(log n), and in-order traversal gives the sorted list for free.</li>
-  <li>All outputs were checked to be identical before timing was reported. Times vary a little between computers; the <em>trend</em> is what matters.</li>
-</ul></section>
-{% endblock %}
-</file>
-
-<file path="templates/analytics.html">
-{% extends "base.html" %}
-{% block title %}Food Analytics{% endblock %}
-{% block content %}
-<div class="page-head"><div><h1>Food Analytics</h1>
-  <p class="muted">{{ label }}{% if category %} · {{ category }}{% endif %}: {{ s.start|d }} – {{ s.end|d }}</p></div>
-  <a class="btn btn-ghost" href="{{ url_for('reports.index') }}">📄 Download reports</a></div>
-
-<form method="get" class="card filter-bar">
-  <div class="form-group"><label for="period">Period</label>
-    <select class="input" id="period" name="period">{% for k, v in periods.items() %}<option value="{{ k }}" {{ 'selected' if period == k }}>{{ v }}</option>{% endfor %}</select></div>
-  <div class="form-group"><label for="start">From (custom)</label><input class="input" type="date" id="start" name="start" value="{{ s.start.isoformat() if period == 'custom' else '' }}"></div>
-  <div class="form-group"><label for="end">To (custom)</label><input class="input" type="date" id="end" name="end" value="{{ s.end.isoformat() if period == 'custom' else '' }}"></div>
-  <div class="form-group"><label for="category">Category</label>
-    <select class="input" id="category" name="category"><option value="">All</option>{% for c in categories %}<option value="{{ c }}" {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}</select></div>
-  <div class="btn-row"><button class="btn btn-primary" type="submit">Apply</button><a class="btn btn-ghost" href="{{ url_for('analytics.index') }}">Reset</a></div>
-</form>
-<p class="muted small">Pick “Custom range” and fill both dates to use your own range.</p>
-
-<h2 class="section-title">Consumption</h2>
-<section class="stat-grid">
-  <div class="stat stat-safe"><span class="stat-icon">🍽️</span><div><strong>{{ s.consumed_items }}</strong><small>Food items consumed</small></div></div>
-  <div class="stat stat-total"><span class="stat-icon">⚖️</span><div><strong class="smaller">{% if s.consumed_by_unit %}{% for u, q in s.consumed_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity consumed</small></div></div>
-  <div class="stat stat-saved"><span class="stat-icon">🏆</span><div><strong class="smaller">{{ s.consumed_by_category[0][0] if s.consumed_by_category else '–' }}</strong><small>Most consumed category</small></div></div>
-</section>
-
-<h2 class="section-title">Food waste</h2>
-<section class="stat-grid">
-  <div class="stat stat-expired"><span class="stat-icon">🗑️</span><div><strong>{{ s.discarded_items }}</strong><small>Items discarded</small></div></div>
-  <div class="stat stat-soon"><span class="stat-icon">⚖️</span><div><strong class="smaller">{% if s.discarded_by_unit %}{% for u, q in s.discarded_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity discarded</small></div></div>
-  <div class="stat stat-expired"><span class="stat-icon">📉</span><div><strong>{{ s.waste_pct }}%</strong><small>Food waste percentage</small></div></div>
-  <div class="stat stat-soon"><span class="stat-icon">🏷️</span><div><strong class="smaller">{{ s.discarded_by_category[0][0] if s.discarded_by_category else '–' }}</strong><small>Most discarded category</small></div></div>
-  <div class="stat stat-total"><span class="stat-icon">❓</span><div><strong class="smaller">{{ s.discard_reasons[0][0] if s.discard_reasons else '–' }}</strong><small>Top disposal reason</small></div></div>
-</section>
-
-<h2 class="section-title">Money</h2>
-<section class="stat-grid">
-  <div class="stat stat-money"><span class="stat-icon">💰</span><div><strong>{{ s.money_saved|money }}</strong><small>Estimated money saved</small></div></div>
-  <div class="stat stat-expired"><span class="stat-icon">💸</span><div><strong>{{ s.money_lost|money }}</strong><small>Estimated money lost</small></div></div>
-  <div class="stat stat-safe"><span class="stat-icon">🧾</span><div><strong>{{ s.consumed_value|money }}</strong><small>Value of food consumed</small></div></div>
-  <div class="stat stat-soon"><span class="stat-icon">🧾</span><div><strong>{{ s.discarded_value|money }}</strong><small>Value of food discarded</small></div></div>
-</section>
-
-{% if s.discard_reasons or s.consumed_by_category %}
-<div class="grid-2">
-  <section class="card"><h2>Most consumed categories</h2>
-    {% if s.consumed_by_category %}<ol class="plain-list">{% for c, n in s.consumed_by_category[:5] %}<li><span>{{ c }}</span><strong>{{ n }}</strong></li>{% endfor %}</ol>{% else %}<p class="muted">None yet.</p>{% endif %}</section>
-  <section class="card"><h2>Common disposal reasons</h2>
-    {% if s.discard_reasons %}<ol class="plain-list">{% for r, n in s.discard_reasons %}<li><span>{{ r }}</span><strong>{{ n }}</strong></li>{% endfor %}</ol>{% else %}<p class="muted">Nothing discarded in this period 🎉</p>{% endif %}</section>
-</div>
-{% endif %}
-
-<h2 class="section-title">Charts</h2>
-<div class="chart-grid">
-  {% for c in charts %}
-  <figure class="card chart-card">
-    <img src="{{ url_for('analytics.chart', name=c, **query) }}" alt="{{ titles[c] }}" width="704" height="440">
-  </figure>
-  {% endfor %}
-</div>
-
-<section class="card definitions">
-  <h2>How these numbers are calculated</h2>
-  <ul>
-    <li><strong>Every consume or discard is recorded once</strong> and reduces the inventory quantity once, so the same food unit is never counted twice.</li>
-    <li><strong>Item-equivalents</strong> (used in the charts): quantity handled ÷ quantity originally purchased. 1.0 means one whole purchased item, which lets kilograms, litres and pieces be compared fairly.</li>
-    <li><strong>Food waste %</strong> = discarded item-equivalents ÷ (consumed + discarded item-equivalents) × 100. Food that expired but has not been recorded as discarded is not counted until you record it.</li>
-    <li><strong>Value of an action</strong> = (estimated price ÷ purchased quantity) × quantity.</li>
-    <li><strong>Money saved</strong> = value of food consumed on or before its expiration date. <strong>Money lost</strong> = value of food discarded. Both are estimates based on the prices you entered.</li>
-    <li>Trend charts group by day for ranges up to about two months, otherwise by month.</li>
-  </ul>
-</section>
-{% endblock %}
-</file>
-
-<file path="templates/base.html">
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}FreshTrack{% endblock %} · FreshTrack</title>
-  <meta name="description" content="FreshTrack – Track Freshness. Reduce Waste. Save More.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8C%BF%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/forms.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
-</head>
-<body>
-{% block body %}
-{% set nav = [
-  ('dashboard.index', 'Dashboard', '🏠', ['dashboard']),
-  ('inventory.list_items', 'My Inventory', '🧺', ['inventory', 'consumption']),
-  ('expiration.consume_first', 'Consume First', '⏱️', []),
-  ('expiration.alerts', 'Expiration Alerts', '🔔', ['notifications']),
-  ('analytics.index', 'Food Analytics', '📊', ['analytics', 'reports']),
-  ('history.index', 'Food History', '🕘', ['history']),
-  ('recommendations.index', 'Grocery Recommendations', '🛒', ['recommendations']),
-  ('settings.index', 'Settings', '⚙️', ['settings']),
-] %}
-<input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle navigation">
-<header class="topbar">
-  <label for="nav-toggle" class="hamburger" aria-hidden="true">☰</label>
-  <a class="brand" href="{{ url_for('dashboard.index') }}"><span class="brand-leaf">🌿</span> FreshTrack</a>
-  <a class="topbar-add" href="{{ url_for('inventory.add') }}" aria-label="Add food item">＋</a>
-</header>
-<label for="nav-toggle" class="nav-overlay"></label>
-<aside class="sidebar" aria-label="Main navigation">
-  <a class="brand" href="{{ url_for('dashboard.index') }}"><span class="brand-leaf">🌿</span> FreshTrack</a>
-  <a class="btn btn-accent btn-block" href="{{ url_for('inventory.add') }}">+ Add Food Item</a>
-  <nav>
-    {% for endpoint, label, icon, blueprints in nav %}
-      {% set active = request.endpoint == endpoint or request.blueprint in blueprints %}
-      <a href="{{ url_for(endpoint) }}" class="nav-link {% if active %}active{% endif %}" {% if active %}aria-current="page"{% endif %}>
-        <span class="nav-icon" aria-hidden="true">{{ icon }}</span><span>{{ label }}</span>
-        {% if endpoint == 'expiration.alerts' and unread_count %}<span class="nav-count">{{ unread_count }}</span>{% endif %}
-      </a>
-    {% endfor %}
-    <form method="post" action="{{ url_for('auth.logout') }}" class="logout-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="nav-link nav-button"><span class="nav-icon" aria-hidden="true">🚪</span><span>Logout</span></button>
-    </form>
-  </nav>
-  <div class="sidebar-user">
-    <span class="avatar" aria-hidden="true">{{ current_user.full_name[:1]|upper }}</span>
-    <div><strong>{{ current_user.full_name }}</strong><small>{{ current_user.email }}</small></div>
-  </div>
-</aside>
-<main class="main" id="main">
-  {% include "_flashes.html" %}
-  {% block content %}{% endblock %}
-</main>
-{% endblock %}
-</body>
-</html>
 </file>
 
 <file path="templates/confirm.html">
@@ -2624,186 +2058,219 @@ small, .small { font-size: .85rem; } .muted { color: var(--muted); } .block { di
 {% endblock %}
 </file>
 
-<file path="templates/consume_first.html">
-{% extends "base.html" %}
-{% from "_macros.html" import badge, priority, thumb, sample_tag, empty, consume_buttons, csrf %}
-{% block title %}Consume First{% endblock %}
-{% block content %}
-<div class="page-head"><div><h1>Consume First</h1>
-  <p class="muted">FEFO (First Expired, First Out): the food that expires soonest comes first. Ties are sorted alphabetically. Ordered by a min-heap priority queue: <a href="{{ url_for('algorithms.index') }}">see the Algorithm Lab</a>.</p></div></div>
-
-{% if fefo.expired %}
-<section class="card card-danger">
-  <h2>⚠️ Already expired: inspect or discard</h2>
-  <p class="muted">Expiration dates are estimates. Check these carefully; if anything looks, smells or tastes off, throw it away and record it.</p>
-  <div class="table-wrap"><table class="table"><thead><tr><th>Food</th><th>Quantity</th><th>Expired</th><th>Storage</th><th>Action</th></tr></thead><tbody>
-  {% for e in fefo.expired %}{% set i = e.item %}
-    <tr class="row-expired">
-      <td data-label="Food"><a class="item-main" href="{{ url_for('inventory.view', item_id=i.id) }}">{{ thumb(i) }}<strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}</a></td>
-      <td data-label="Quantity">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
-      <td data-label="Expired">{{ i.expiration_date|d }}<small class="block days-expired">{{ e.status.days_text }}</small></td>
-      <td data-label="Storage">{{ i.storage_location }}</td>
-      <td data-label="Action" class="actions"><a class="btn btn-danger btn-sm" href="{{ url_for('consumption.discard', item_id=i.id, next=url_for('expiration.consume_first')) }}">Discard</a>
-        <form method="post" action="{{ url_for('consumption.consume', item_id=i.id) }}" class="inline-form">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('expiration.consume_first') }}"><button class="btn btn-ghost btn-sm" type="submit">Mark as Consumed</button></form></td>
-    </tr>
-  {% endfor %}</tbody></table></div>
-</section>
-{% endif %}
-
-<section class="card table-card">
-  <h2>Eat these in order</h2>
-  {% if fefo.active %}
-  <div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Food</th><th>Qty left</th><th>Expires</th><th>Days</th><th>Storage</th><th>Priority</th><th>Recommended action</th><th>Mark</th></tr></thead><tbody>
-  {% for e in fefo.active %}{% set i = e.item %}
-    <tr class="row-{{ e.status.css }}">
-      <td data-label="#"><span class="rank">{{ loop.index }}</span></td>
-      <td data-label="Food"><a class="item-main" href="{{ url_for('inventory.view', item_id=i.id) }}">{{ thumb(i) }}<strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}</a></td>
-      <td data-label="Qty left">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
-      <td data-label="Expires">{{ i.expiration_date|d }}</td>
-      <td data-label="Days"><span class="days days-{{ e.status.css }}">{{ e.status.days_left }}</span></td>
-      <td data-label="Storage">{{ i.storage_location }}</td>
-      <td data-label="Priority">{{ priority(e.status) }}</td>
-      <td data-label="Action" class="small">{{ e.status.action }}</td>
-      <td data-label="Mark" class="actions">{{ consume_buttons(i, url_for('expiration.consume_first')) }}</td>
-    </tr>
-  {% endfor %}</tbody></table></div>
-  {% elif not fefo.expired %}
-    {{ empty('🍽️', 'Nothing to prioritise', 'Your inventory is empty. Add some groceries to build your FEFO list.') }}
-  {% else %}{{ empty('👍', 'No other food', 'Everything else has been used up.') }}{% endif %}
-</section>
-{% endblock %}
-</file>
-
-<file path="templates/consume_form.html">
-{% extends "base.html" %}
-{% from "_macros.html" import field, badge, thumb %}
-{% block title %}{{ 'Partially consume' if mode == 'partial' else 'Discard' }} {{ item.food_name }}{% endblock %}
-{% block content %}
-<div class="page-head"><div class="detail-title">{{ thumb(item) }}<div>
-  <h1>{{ 'Partially consumed' if mode == 'partial' else 'Discard food' }}: {{ item.food_name }}</h1>
-  <p class="muted">{{ item.quantity|qty }} {{ item.unit|lower }} available · expires {{ item.expiration_date|d }} {{ badge(status) }}</p></div></div></div>
-
-<form method="post" class="card form-card narrow" novalidate>
-  {{ form.hidden_tag() }}
-  {% if request.args.get('next') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}
-  {% if mode == 'partial' and status.is_expired %}<p class="callout warn">⚠️ This item is past its date. Inspect it carefully; consider discarding it instead.</p>{% endif %}
-  {{ field(form.quantity, hint="Maximum: " ~ (item.quantity|qty) ~ " " ~ (item.unit|lower)) }}
-  {% if mode == 'discard' %}{{ field(form.reason) }}
-    <p class="hint">Estimated loss uses {{ item.unit_price|money }} per unit.</p>{% endif %}
-  <div class="btn-row">
-    <button class="btn {{ 'btn-primary' if mode == 'partial' else 'btn-danger' }}" type="submit">{{ 'Record consumption' if mode == 'partial' else 'Record discard' }}</button>
-    <a class="btn btn-ghost" href="{{ request.args.get('next') if request.args.get('next', '').startswith('/') and not request.args.get('next', '').startswith('//') else url_for('inventory.view', item_id=item.id) }}">Cancel</a>
-  </div>
-</form>
-{% endblock %}
-</file>
-
 <file path="templates/dashboard.html">
 {% extends "base.html" %}
 {% from "_macros.html" import badge, priority, thumb, sample_tag, empty, consume_buttons, csrf %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
+
+{# ---- Page header ----------------------------------------- #}
 <div class="page-head">
-  <div><h1>Hello, {{ current_user.first_name }} 👋</h1>
-  <p class="muted">Today is {{ today|d }}. Here's the state of your kitchen.</p></div>
-  <a class="btn btn-accent" href="{{ url_for('inventory.add') }}">+ Add Food Item</a>
+  <div>
+    <h1>{{ current_user.first_name }}'s kitchen</h1>
+    <p class="muted">{{ today|d }}</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('inventory.add') }}">+ Add item</a>
 </div>
 
-<section class="stat-grid" aria-label="Key statistics">
-  <a class="stat stat-total" href="{{ url_for('inventory.list_items') }}"><span class="stat-icon">🧺</span><div><strong>{{ stats.total }}</strong><small>Total Food Items</small></div></a>
-  <a class="stat stat-soon" href="{{ url_for('expiration.alerts') }}"><span class="stat-icon">⏳</span><div><strong>{{ stats.expiring }}</strong><small>Expiring Soon <em>(within 7 days)</em></small></div></a>
-  <a class="stat stat-expired" href="{{ url_for('inventory.list_items', status='expired') }}"><span class="stat-icon">⚠️</span><div><strong>{{ stats.expired }}</strong><small>Expired Items</small></div></a>
-  <a class="stat stat-safe" href="{{ url_for('inventory.list_items', status='safe') }}"><span class="stat-icon">✅</span><div><strong>{{ stats.safe }}</strong><small>Safe to Consume</small></div></a>
-  <a class="stat stat-saved" href="{{ url_for('analytics.index', period='all') }}"><span class="stat-icon">🌍</span><div><strong>{{ waste.saved_items }}</strong><small>Food Waste Reduced <em>(items eaten in time)</em></small></div></a>
-  <a class="stat stat-money" href="{{ url_for('analytics.index', period='all') }}"><span class="stat-icon">💰</span><div><strong>{{ waste.money_saved|money }}</strong><small>Estimated Money Saved</small></div></a>
-</section>
+{# ---- Stat strip ------------------------------------------ #}
+<div class="stat-grid" aria-label="Kitchen at a glance">
+  <a class="stat stat-total" href="{{ url_for('inventory.list_items') }}">
+    <strong>{{ stats.total }}</strong>
+    <small>Items tracked</small>
+  </a>
+  <a class="stat stat-soon" href="{{ url_for('expiration.alerts') }}">
+    <strong>{{ stats.expiring }}</strong>
+    <small>Expiring within 7 days</small>
+  </a>
+  <a class="stat stat-expired" href="{{ url_for('inventory.list_items', status='expired') }}">
+    <strong>{{ stats.expired }}</strong>
+    <small>Past expiry date</small>
+  </a>
+  <a class="stat stat-safe" href="{{ url_for('inventory.list_items', status='safe') }}">
+    <strong>{{ stats.safe }}</strong>
+    <small>Plenty of time left</small>
+  </a>
+  <a class="stat stat-saved" href="{{ url_for('analytics.index', period='all') }}">
+    <strong>{{ waste.saved_items }}</strong>
+    <small>Items used in time</small>
+  </a>
+  <a class="stat stat-money" href="{{ url_for('analytics.index', period='all') }}">
+    <strong>{{ waste.money_saved|money }}</strong>
+    <small>Estimated savings</small>
+  </a>
+</div>
 
+{# ---- Empty / welcome state ------------------------------- #}
 {% if stats.total == 0 and not waste.has_data %}
-<section class="card welcome">
+<div class="card welcome" style="margin-bottom:2rem;">
   <h2>Your inventory is empty</h2>
-  <p>Add your first grocery item, or load clearly-marked sample data to explore every feature.</p>
+  <p style="margin-bottom:1.25rem;color:var(--ink-mid);">
+    Add your first item, or load some clearly-marked sample data to explore every feature.
+  </p>
   <div class="btn-row">
-    <a class="btn btn-primary" href="{{ url_for('inventory.add') }}">+ Add Food Item</a>
-    <form method="post" action="{{ url_for('settings.load_sample') }}" class="inline-form">{{ csrf() }}<button class="btn btn-ghost" type="submit">Load sample data</button></form>
+    <a class="btn btn-primary" href="{{ url_for('inventory.add') }}">+ Add first item</a>
+    <form method="post" action="{{ url_for('settings.load_sample') }}" class="inline-form">
+      {{ csrf() }}
+      <button class="btn btn-ghost" type="submit">Load sample data</button>
+    </form>
   </div>
-</section>
+</div>
 {% endif %}
 
-<div class="grid-2">
-  <section class="card">
-    <div class="card-head"><h2>⏳ Expiring Soon</h2><a href="{{ url_for('expiration.alerts') }}">View all →</a></div>
-    {% if expiring %}
-    <ul class="item-list">
-      {% for e in expiring %}
-      <li>
-        <a href="{{ url_for('inventory.view', item_id=e.item.id) }}" class="item-main">{{ thumb(e.item) }}
-          <div><strong>{{ e.item.food_name }}</strong> {{ sample_tag(e.item) }}<small>{{ e.item.expiration_date|d }} · {{ e.item.quantity|qty }} {{ e.item.unit|lower }}</small></div></a>
-        <div class="item-side"><span class="days days-{{ e.status.css }}">{{ e.status.days_text }}</span>{{ priority(e.status) }}</div>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}{{ empty('🎉', 'Nothing urgent', 'No food is expired or expiring within 7 days.') }}{% endif %}
-  </section>
+{# ---- Main dashboard body --------------------------------- #}
+<div class="dash-layout">
 
-  <section class="card">
-    <div class="card-head"><h2>⏱️ Consume First</h2><a href="{{ url_for('expiration.consume_first') }}">Full list →</a></div>
-    {% if consume_first %}
-    <ol class="fefo-list">
-      {% for e in consume_first %}
-      <li>
-        <span class="rank">{{ loop.index }}</span>
-        <a class="item-main" href="{{ url_for('inventory.view', item_id=e.item.id) }}"><div><strong>{{ e.item.food_name }}</strong><small>{{ e.status.days_text }} · {{ e.item.storage_location }}</small></div></a>
-        {{ priority(e.status) }}
-      </li>
-      {% endfor %}
-    </ol>
-    {% else %}{{ empty('🍽️', 'Nothing to prioritise', 'Add food to see your FEFO list.') }}{% endif %}
-  </section>
+  {# LEFT: primary column — the most urgent question #}
+  <div>
 
-  <section class="card">
-    <div class="card-head"><h2>🆕 Recently Added</h2><a href="{{ url_for('inventory.list_items') }}">Inventory →</a></div>
-    {% if recent %}
-    <ul class="item-list compact">
-      {% for i in recent %}
-      <li><a href="{{ url_for('inventory.view', item_id=i.id) }}" class="item-main">{{ thumb(i) }}<div><strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}<small>Added {{ i.created_at|d }} · {{ i.category }}</small></div></a>{{ badge(i.status) }}</li>
-      {% endfor %}
-    </ul>
-    {% else %}{{ empty('🧺', 'No items yet', 'Recently added groceries appear here.') }}{% endif %}
-  </section>
-
-  <section class="card">
-    <div class="card-head"><h2>♻️ Food Waste Overview</h2><a href="{{ url_for('analytics.index', period='all') }}">Analytics →</a></div>
-    <div class="mini-stats">
-      <div><strong>{{ waste.consumed_items }}</strong><small>Items consumed</small></div>
-      <div><strong>{{ waste.discarded_items }}</strong><small>Items discarded</small></div>
-      <div class="good"><strong>{{ waste.money_saved|money }}</strong><small>Money saved</small></div>
-      <div class="bad"><strong>{{ waste.money_lost|money }}</strong><small>Money lost</small></div>
+    {# Consume first (FEFO list) — the main thing #}
+    <div class="card{% if consume_first %} card-urgent{% endif %}">
+      <div class="section-rule">
+        <h2>Use these first</h2>
+        <a href="{{ url_for('expiration.consume_first') }}">Full list</a>
+      </div>
+      {% if consume_first %}
+      <ol class="fefo-list">
+        {% for e in consume_first %}
+        <li>
+          <span class="rank">{{ loop.index }}</span>
+          <a class="item-main" href="{{ url_for('inventory.view', item_id=e.item.id) }}">
+            <div>
+              <strong>{{ e.item.food_name }}</strong>
+              <small>{{ e.item.storage_location }} &middot; {{ e.status.days_text }}</small>
+            </div>
+          </a>
+          {{ priority(e.status) }}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      {{ empty('', 'Nothing urgent', 'Add food items to see your use-first list.') }}
+      {% endif %}
     </div>
-    <p class="muted small">All-time totals. Waste rate: <strong>{{ waste.waste_pct }}%</strong>. “Saved” counts food eaten on or before its expiration date.</p>
-  </section>
 
-  <section class="card">
-    <div class="card-head"><h2>🔔 Urgent Notifications</h2><a href="{{ url_for('expiration.alerts') }}">All alerts →</a></div>
-    {% if urgent %}
-    <ul class="notif-list">
-      {% for n in urgent %}
-      <li class="notif notif-{{ n.css }}"><div><strong>{{ n.title }}: {{ n.food_name }}</strong><p>{{ n.message }}</p></div>
-        <form method="post" action="{{ url_for('notifications.mark_read', notif_id=n.id) }}">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('dashboard.index') }}"><button class="btn btn-ghost btn-sm" type="submit">Mark read</button></form></li>
-      {% endfor %}
-    </ul>
-    {% else %}{{ empty('📭', 'All caught up', 'No unread notifications.') }}{% endif %}
-  </section>
-
-  <section class="card">
-    <div class="card-head"><h2>⚡ Quick Actions</h2></div>
-    <div class="quick-actions">
-      <a class="btn btn-primary" href="{{ url_for('inventory.add') }}">＋ Add Food</a>
-      <a class="btn btn-ghost" href="{{ url_for('inventory.list_items') }}">🧺 View Inventory</a>
-      <a class="btn btn-ghost" href="{{ url_for('expiration.alerts') }}">🔔 View Expiration Alerts</a>
-      <a class="btn btn-ghost" href="{{ url_for('analytics.index') }}">📊 View Analytics</a>
+    {# Expiring soon #}
+    <div class="card{% if expiring %} card-urgent{% endif %}">
+      <div class="section-rule">
+        <h2>Expiring soon</h2>
+        <a href="{{ url_for('expiration.alerts') }}">All alerts</a>
+      </div>
+      {% if expiring %}
+      <ul class="item-list">
+        {% for e in expiring %}
+        <li>
+          <a href="{{ url_for('inventory.view', item_id=e.item.id) }}" class="item-main">
+            {{ thumb(e.item) }}
+            <div>
+              <strong>{{ e.item.food_name }}</strong> {{ sample_tag(e.item) }}
+              <small>{{ e.item.expiration_date|d }} &middot; {{ e.item.quantity|qty }}&thinsp;{{ e.item.unit|lower }}</small>
+            </div>
+          </a>
+          <div class="item-side">
+            <span class="days days-{{ e.status.css }}">{{ e.status.days_text }}</span>
+            {{ priority(e.status) }}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ empty('', 'Nothing urgent', 'No food is expired or expiring within 7 days.') }}
+      {% endif %}
     </div>
-  </section>
-</div>
+
+    {# Recently added #}
+    <div class="card">
+      <div class="section-rule">
+        <h2>Recently added</h2>
+        <a href="{{ url_for('inventory.list_items') }}">Inventory</a>
+      </div>
+      {% if recent %}
+      <ul class="item-list compact">
+        {% for i in recent %}
+        <li>
+          <a href="{{ url_for('inventory.view', item_id=i.id) }}" class="item-main">
+            {{ thumb(i) }}
+            <div>
+              <strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}
+              <small>Added {{ i.created_at|d }} &middot; {{ i.category }}</small>
+            </div>
+          </a>
+          {{ badge(i.status) }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ empty('', 'Nothing yet', 'Recently added groceries will appear here.') }}
+      {% endif %}
+    </div>
+
+  </div>{# /left column #}
+
+  {# RIGHT: secondary column #}
+  <div>
+
+    {# Notifications #}
+    <div class="card">
+      <div class="section-rule">
+        <h2>Alerts
+          {% if unread_count %}<span class="count">{{ unread_count }}</span>{% endif %}
+        </h2>
+        <a href="{{ url_for('expiration.alerts') }}">All alerts</a>
+      </div>
+      {% if urgent %}
+      <ul class="notif-list">
+        {% for n in urgent %}
+        <li class="notif notif-{{ n.css }}">
+          <div>
+            <strong>{{ n.food_name }}</strong>
+            <p>{{ n.message }}</p>
+          </div>
+          <form method="post" action="{{ url_for('notifications.mark_read', notif_id=n.id) }}">
+            {{ csrf() }}
+            <input type="hidden" name="next" value="{{ url_for('dashboard.index') }}">
+            <button class="btn btn-ghost btn-sm" type="submit">Dismiss</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ empty('', 'All clear', 'No unread notifications.') }}
+      {% endif %}
+    </div>
+
+    {# Waste overview #}
+    <div class="card">
+      <div class="section-rule">
+        <h2>Waste overview</h2>
+        <a href="{{ url_for('analytics.index', period='all') }}">Analytics</a>
+      </div>
+      <div class="mini-stats">
+        <div><strong>{{ waste.consumed_items }}</strong><small>Items consumed</small></div>
+        <div><strong>{{ waste.discarded_items }}</strong><small>Items discarded</small></div>
+        <div class="good"><strong>{{ waste.money_saved|money }}</strong><small>Estimated saved</small></div>
+        <div class="bad"><strong>{{ waste.money_lost|money }}</strong><small>Estimated lost</small></div>
+      </div>
+      <p class="muted small">Waste rate: <strong>{{ waste.waste_pct }}%</strong>. All-time totals. "Saved" counts items consumed on or before their expiry date.</p>
+    </div>
+
+    {# Quick actions #}
+    <div class="card">
+      <div class="section-rule">
+        <h2>Quick actions</h2>
+      </div>
+      <div class="quick-actions">
+        <a class="btn btn-primary" href="{{ url_for('inventory.add') }}">+ Add item</a>
+        <a class="btn btn-ghost" href="{{ url_for('inventory.list_items') }}">View inventory</a>
+        <a class="btn btn-ghost" href="{{ url_for('expiration.alerts') }}">Expiry alerts</a>
+        <a class="btn btn-ghost" href="{{ url_for('analytics.index') }}">Analytics</a>
+      </div>
+    </div>
+
+  </div>{# /right column #}
+
+</div>{# /dash-layout #}
+
 {% endblock %}
 </file>
 
@@ -2841,215 +2308,6 @@ small, .small { font-size: .85rem; } .muted { color: var(--muted); } .block { di
 {% endblock %}
 </file>
 
-<file path="templates/history.html">
-{% extends "base.html" %}
-{% from "_macros.html" import empty, csrf %}
-{% block title %}Food History{% endblock %}
-{% block content %}
-<div class="page-head"><div><h1>Food History</h1><p class="muted">Everything that happened to your food: added, edited, consumed, discarded, expired, plus past notifications.</p></div>
-  <a class="btn btn-ghost" href="{{ url_for('history.export', **export_query) }}">⬇ Export CSV</a></div>
-
-{% if last %}
-<div class="card undo-bar"><div><strong>↩ Last action:</strong> {{ last.activity_type|replace('_',' ')|capitalize }} {{ last.quantity|qty }} {{ (last.unit or '')|lower }} of {{ last.food_name_snapshot }} <small class="muted">({{ last.activity_date|dt }})</small></div>
-<form method="post" action="{{ url_for('history.undo') }}">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Undo last action</button></form></div>
-{% endif %}
-<form method="get" class="card filter-bar">
-  <div class="form-group"><label for="type">Activity type</label>
-    <select class="input" id="type" name="type"><option value="">All</option>{% for k, v in labels.items() %}<option value="{{ k }}" {{ 'selected' if f.type == k }}>{{ v }}</option>{% endfor %}</select></div>
-  <div class="form-group"><label for="category">Category</label>
-    <select class="input" id="category" name="category"><option value="">All</option>{% for c in categories %}<option value="{{ c }}" {{ 'selected' if f.category == c }}>{{ c }}</option>{% endfor %}</select></div>
-  <div class="form-group"><label for="start">From</label><input class="input" type="date" id="start" name="start" value="{{ f.start }}"></div>
-  <div class="form-group"><label for="end">To</label><input class="input" type="date" id="end" name="end" value="{{ f.end }}"></div>
-  <div class="btn-row"><button class="btn btn-primary" type="submit">Filter</button><a class="btn btn-ghost" href="{{ url_for('history.index') }}">Reset</a></div>
-</form>
-
-<section class="card table-card">
-{% if entries %}
-  <div class="table-wrap"><table class="table"><thead><tr><th>Date &amp; time</th><th>Food</th><th>Activity</th><th>Quantity</th><th>Est. value</th><th>Details</th></tr></thead><tbody>
-  {% for e in entries %}
-    <tr>
-      <td data-label="Date">{{ e.when|dt }}</td>
-      <td data-label="Food"><strong>{{ e.name }}</strong>{% if e.category %}<small class="block muted">{{ e.category }}</small>{% endif %}{% if e.sample %} <span class="tag-sample">Sample</span>{% endif %}</td>
-      <td data-label="Activity"><span class="badge badge-act-{{ e.type }}">{{ labels[e.type] }}</span></td>
-      <td data-label="Quantity">{{ e.qty or '–' }}</td>
-      <td data-label="Value">{{ (e.value|money) if e.value is not none else '–' }}</td>
-      <td data-label="Details" class="small">{{ e.details }}</td>
-    </tr>
-  {% endfor %}</tbody></table></div>
-  {% if total > entries|length %}<p class="muted small pad">Showing the latest {{ entries|length }} of {{ total }} entries. Export CSV for all of them.</p>{% endif %}
-{% else %}{{ empty('🕘', 'No history found', 'Activity appears here as you add, eat and discard food.') }}{% endif %}
-</section>
-{% endblock %}
-</file>
-
-<file path="templates/inventory.html">
-{% extends "base.html" %}
-{% from "_macros.html" import badge, thumb, sample_tag, empty, csrf %}
-{% block title %}My Inventory{% endblock %}
-{% block content %}
-<div class="page-head">
-  <div><h1>My Inventory</h1><p class="muted">{{ items|length }} item{{ '' if items|length == 1 else 's' }}{% if filtered %} match your filters{% endif %}.</p></div>
-  <a class="btn btn-accent" href="{{ url_for('inventory.add') }}">+ Add Food Item</a>
-</div>
-
-<form method="get" class="card filter-bar" role="search">
-  <div class="form-group grow"><label for="q">Search</label><input class="input" id="q" type="search" name="q" value="{{ f.q }}" placeholder="Search by food name…"></div>
-  <div class="form-group"><label for="category">Category</label>
-    <select class="input" id="category" name="category"><option value="">All</option>{% for c in categories %}<option value="{{ c }}" {{ 'selected' if f.category == c }}>{{ c }}</option>{% endfor %}</select></div>
-  <div class="form-group"><label for="location">Storage</label>
-    <select class="input" id="location" name="location"><option value="">All</option>{% for l in locations %}<option value="{{ l }}" {{ 'selected' if f.location == l }}>{{ l }}</option>{% endfor %}</select></div>
-  <div class="form-group"><label for="status">Status</label>
-    <select class="input" id="status" name="status"><option value="">All</option>
-      {% for s, label in [('expired','Expired'),('critical','Critical (0-2 days)'),('soon','Expiring Soon (3-5)'),('upcoming','Upcoming (6-7)'),('safe','Safe (8+)')] %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ label }}</option>{% endfor %}</select></div>
-  <div class="form-group"><label for="show">Show</label>
-    <select class="input" id="show" name="show">{% for v, l in [('active','Active'),('completed','Completed'),('all','All')] %}<option value="{{ v }}" {{ 'selected' if f.show == v }}>{{ l }}</option>{% endfor %}</select></div>
-  <div class="form-group"><label for="sort">Sort by</label>
-    <select class="input" id="sort" name="sort">{% for v, l in [('expiration','Expiration date'),('purchase','Purchase date'),('name','Food name'),('category','Category')] %}<option value="{{ v }}" {{ 'selected' if f.sort == v }}>{{ l }}</option>{% endfor %}</select></div>
-  <div class="form-group"><label for="dir">Order</label>
-    <select class="input" id="dir" name="dir"><option value="asc" {{ 'selected' if f.dir != 'desc' }}>Ascending</option><option value="desc" {{ 'selected' if f.dir == 'desc' }}>Descending</option></select></div>
-  <div class="btn-row"><button class="btn btn-primary" type="submit">Apply</button><a class="btn btn-ghost" href="{{ url_for('inventory.list_items') }}">Reset</a></div>
-</form>
-
-<section class="card table-card">
-{% if items %}
-  <div class="table-wrap">
-  <table class="table">
-    <thead><tr><th>Food Name</th><th>Category</th><th>Quantity</th><th>Purchased</th><th>Expires</th><th>Storage</th><th>Status</th><th>Actions</th></tr></thead>
-    <tbody>
-    {% for i in items %}
-      {% set s = i.status %}
-      <tr class="row-{{ 'done' if i.is_completed else s.css }}">
-        <td data-label="Food"><a class="item-main" href="{{ url_for('inventory.view', item_id=i.id) }}">{{ thumb(i) }}<strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}</a></td>
-        <td data-label="Category">{{ i.category }}</td>
-        <td data-label="Quantity">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
-        <td data-label="Purchased">{{ i.purchase_date|d }}</td>
-        <td data-label="Expires">{{ i.expiration_date|d }}{% if not i.is_completed %}<small class="block days-{{ s.css }}">{{ s.days_text }}</small>{% endif %}</td>
-        <td data-label="Storage">{{ i.storage_location }}</td>
-        <td data-label="Status">{% if i.is_completed %}<span class="badge badge-done">Completed</span>{% else %}{{ badge(s) }}{% endif %}</td>
-        <td data-label="Actions" class="actions">
-          <a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.view', item_id=i.id) }}">View</a>
-          <a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.edit', item_id=i.id) }}">Edit</a>
-          <a class="btn btn-danger-ghost btn-sm" href="{{ url_for('inventory.delete', item_id=i.id) }}">Delete</a>
-        </td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-{% elif filtered %}
-  {{ empty('🔍', 'No matches', 'No food matches those filters. Try resetting them.') }}
-{% else %}
-  {% call empty('🧺', 'Your inventory is empty', '') %}Add a grocery item to get started, or <a href="{{ url_for('inventory.add') }}">add your first one now</a>.{% endcall %}
-{% endif %}
-</section>
-{% endblock %}
-</file>
-
-<file path="templates/item_detail.html">
-{% extends "base.html" %}
-{% from "_macros.html" import badge, priority, thumb, sample_tag, csrf %}
-{% block title %}{{ item.food_name }}{% endblock %}
-{% block content %}
-{% set s = item.status %}
-<div class="page-head">
-  <div class="detail-title">{{ thumb(item) }}<div><h1>{{ item.food_name }} {{ sample_tag(item) }}</h1><p class="muted">{{ item.category }} · {{ item.storage_location }}</p></div></div>
-  <div class="btn-row">
-    <a class="btn btn-ghost" href="{{ url_for('inventory.edit', item_id=item.id) }}">Edit</a>
-    <a class="btn btn-danger-ghost" href="{{ url_for('inventory.delete', item_id=item.id) }}">Delete</a>
-  </div>
-</div>
-
-<div class="grid-2">
-  <section class="card">
-    <h2>Details</h2>
-    <dl class="details">
-      <dt>Status</dt><dd>{% if item.is_completed %}<span class="badge badge-done">Completed</span>{% else %}{{ badge(s) }} {{ priority(s) }}{% endif %}</dd>
-      {% if not item.is_completed %}<dt>Time left</dt><dd>{{ s.days_text }}</dd>{% endif %}
-      <dt>Quantity left</dt><dd>{{ item.quantity|qty }} {{ item.unit|lower }} <small class="muted">(of {{ item.initial_quantity|qty }} bought)</small></dd>
-      <dt>Purchased</dt><dd>{{ item.purchase_date|d }}</dd>
-      <dt>Expires</dt><dd>{{ item.expiration_date|d }}</dd>
-      <dt>Estimated price</dt><dd>{{ item.estimated_price|money }} <small class="muted">({{ item.unit_price|money }} per {{ item.unit|lower|replace('kilograms','kg')|replace('pieces','piece') }})</small></dd>
-      <dt>Value remaining</dt><dd>{{ item.remaining_value|money }}</dd>
-      <dt>Notes</dt><dd>{{ item.notes or '–' }}</dd>
-    </dl>
-    {% if not item.is_completed %}<p class="callout">💡 {{ s.action }}</p>{% endif %}
-  </section>
-
-  <section class="card">
-    <h2>What happened to it?</h2>
-    {% if item.is_completed %}
-      <p class="muted">This item is completed (nothing left), but its history is preserved below.</p>
-    {% else %}
-      <div class="btn-stack">
-        <form method="post" action="{{ url_for('consumption.consume', item_id=item.id) }}">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('inventory.view', item_id=item.id) }}"><button class="btn btn-primary btn-block" type="submit">✓ Mark all as Consumed</button></form>
-        <a class="btn btn-ghost btn-block" href="{{ url_for('consumption.partial', item_id=item.id) }}">Partially Consumed…</a>
-        <a class="btn btn-danger-ghost btn-block" href="{{ url_for('consumption.discard', item_id=item.id) }}">Mark as Discarded…</a>
-      </div>
-    {% endif %}
-  </section>
-</div>
-
-<section class="card">
-  <h2>Activity for this item</h2>
-  {% if history %}
-  <div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Activity</th><th>Quantity</th><th>Value</th><th>Details</th></tr></thead><tbody>
-    {% for a in history %}<tr><td data-label="Date">{{ a.activity_date|dt }}</td><td data-label="Activity"><span class="badge badge-act-{{ a.activity_type }}">{{ a.activity_type|replace('_',' ')|capitalize }}</span></td><td data-label="Quantity">{{ a.quantity|qty }} {{ (a.unit or '')|lower }}</td><td data-label="Value">{{ a.estimated_value|money }}</td><td data-label="Details">{{ a.reason or '' }}</td></tr>{% endfor %}
-  </tbody></table></div>
-  {% else %}<p class="muted">No activity recorded yet.</p>{% endif %}
-</section>
-{% endblock %}
-</file>
-
-<file path="templates/landing.html">
-{% extends "public_base.html" %}
-{% block title %}Track Freshness. Reduce Waste. Save More.{% endblock %}
-{% block content %}
-<section class="hero">
-  <div class="hero-text">
-    <span class="pill">🌱 Household food waste reducer</span>
-    <h1>Track Freshness.<br>Reduce Waste.<br><em>Save More.</em></h1>
-    <p>FreshTrack watches every expiration date in your kitchen, tells you what to eat first, and shows how much food and money you save by wasting less.</p>
-    <div class="hero-cta">
-      {% if current_user.is_authenticated %}
-        <a class="btn btn-primary btn-lg" href="{{ url_for('dashboard.index') }}">Go to my dashboard</a>
-      {% else %}
-        <a class="btn btn-primary btn-lg" href="{{ url_for('auth.register') }}">Create free account</a>
-        <a class="btn btn-ghost btn-lg" href="{{ url_for('auth.login') }}">I already have an account</a>
-      {% endif %}
-    </div>
-  </div>
-  <div class="hero-art" aria-hidden="true">
-    <div class="art-card art-critical"><span>🥛</span><div><strong>Fresh Milk</strong><small>1 day left</small></div><em>Critical</em></div>
-    <div class="art-card art-soon"><span>🥬</span><div><strong>Lettuce</strong><small>4 days left</small></div><em>Expiring Soon</em></div>
-    <div class="art-card art-safe"><span>🍚</span><div><strong>Rice</strong><small>300 days left</small></div><em>Safe</em></div>
-  </div>
-</section>
-
-<section class="features">
-  <h2>Everything you need to stop wasting food</h2>
-  <div class="feature-grid">
-    <article class="feature"><span>⏱️</span><h3>FEFO prioritisation</h3><p>“First Expired, First Out” ranks your food by expiration date so you always know what to use next.</p></article>
-    <article class="feature"><span>🔔</span><h3>Smart alerts</h3><p>Automatic notifications for food expiring soon, today, or already expired. No manual updates.</p></article>
-    <article class="feature"><span>🧺</span><h3>Full inventory</h3><p>Add, edit, search, filter and sort groceries by category, storage location and freshness.</p></article>
-    <article class="feature"><span>📊</span><h3>Waste analytics</h3><p>Charts of what you eat versus throw away, with money saved and money lost.</p></article>
-    <article class="feature"><span>🛒</span><h3>Grocery insights</h3><p>Recommendations built from your own habits: avoid duplicates and over-buying.</p></article>
-    <article class="feature"><span>📄</span><h3>CSV reports</h3><p>Download inventory, consumption, waste and savings reports any time.</p></article>
-  </div>
-</section>
-
-<section class="how">
-  <h2>How it works</h2>
-  <ol class="steps">
-    <li><strong>Add</strong> groceries with their expiration dates.</li>
-    <li><strong>Check</strong> the Consume First list each day.</li>
-    <li><strong>Record</strong> what you eat or throw away.</li>
-    <li><strong>Learn</strong> from your analytics and shop smarter.</li>
-  </ol>
-  <p class="disclaimer">Expiration dates are estimates entered by you. FreshTrack helps you plan, but always inspect food and use your judgement. A date that has not passed does not guarantee that food is safe.</p>
-</section>
-{% endblock %}
-</file>
-
 <file path="templates/login.html">
 {% extends "public_base.html" %}
 {% from "_macros.html" import field, check %}
@@ -3068,54 +2326,6 @@ small, .small { font-size: .85rem; } .muted { color: var(--muted); } .block { di
   <p class="auth-links"><a href="{{ url_for('auth.forgot_password') }}">Forgot your password?</a></p>
   <p class="auth-links">New here? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
 </div>
-{% endblock %}
-</file>
-
-<file path="templates/public_base.html">
-{% extends "base.html" %}
-{% block body %}
-<header class="public-header">
-  <a class="brand" href="{{ url_for('main.landing') }}"><span class="brand-leaf">🌿</span> FreshTrack</a>
-  <nav class="public-nav">
-    {% if current_user.is_authenticated %}
-      <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard.index') }}">Open dashboard</a>
-    {% else %}
-      <a class="btn btn-ghost btn-sm" href="{{ url_for('auth.login') }}">Log in</a>
-      <a class="btn btn-primary btn-sm" href="{{ url_for('auth.register') }}">Get started</a>
-    {% endif %}
-  </nav>
-</header>
-<main class="public-main">
-  {% include "_flashes.html" %}
-  {% block content %}{% endblock %}
-</main>
-<footer class="public-footer">🌿 FreshTrack – Track Freshness. Reduce Waste. Save More.</footer>
-{% endblock %}
-</file>
-
-<file path="templates/recommendations.html">
-{% extends "base.html" %}
-{% from "_macros.html" import empty %}
-{% block title %}Grocery Recommendations{% endblock %}
-{% block content %}
-<div class="page-head"><div><h1>Grocery Recommendations</h1>
-  <p class="muted">Rule-based tips built only from your own inventory and history. Nothing here is random or made up.</p></div></div>
-
-{% macro section(title, icon, items, empty_text) %}
-<section class="card">
-  <h2>{{ icon }} {{ title }}</h2>
-  {% if items %}<ul class="rec-list">{% for r in items %}<li class="rec rec-{{ r.level }}">{{ r.text }}</li>{% endfor %}</ul>
-  {% else %}<p class="muted">{{ empty_text }}</p>{% endif %}
-</section>
-{% endmacro %}
-
-<div class="grid-2">
-  {{ section('Before you buy: avoid duplicates', '🛒', recs.duplicates, 'Your inventory is empty, so there is nothing to double-buy.') }}
-  {{ section('Use what you have first', '⏱️', recs.prioritize, 'Nothing is expiring within 7 days. Nice!') }}
-  {{ section('Frequently wasted categories', '🗑️', recs.wasted, 'No category stands out as frequently wasted (or there is not enough history yet).') }}
-  {{ section('Purchase insights', '📈', recs.overbuying, 'No category shows a pattern of buying more than you use (needs at least 3 finished items in a category).') }}
-</div>
-{{ section('Consumption suggestions', '💡', recs.suggestions, 'Record what you eat and discard to unlock personalised suggestions.') }}
 {% endblock %}
 </file>
 
@@ -3140,32 +2350,6 @@ small, .small { font-size: .85rem; } .muted { color: var(--muted); } .block { di
 {% endblock %}
 </file>
 
-<file path="templates/reports.html">
-{% extends "base.html" %}
-{% block title %}Reports{% endblock %}
-{% block content %}
-<div class="page-head"><div><h1>Reports</h1><p class="muted">Download CSV files of your real records. Open them in Excel, Numbers or Google Sheets.</p></div></div>
-<div class="grid-2">
-{% for key, (title, desc) in reports.items() %}
-  <section class="card">
-    <h2>{{ title }}</h2>
-    <p class="muted">{{ desc }}</p>
-    <form method="get" action="{{ url_for('reports.download', kind=key) }}" class="report-form">
-      <div class="form-group"><label for="cat-{{ key }}">Category</label>
-        <select class="input" id="cat-{{ key }}" name="category"><option value="">All categories</option>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
-      <div class="form-row">
-        <div class="form-group"><label for="s-{{ key }}">From</label><input class="input" type="date" id="s-{{ key }}" name="start"></div>
-        <div class="form-group"><label for="e-{{ key }}">To</label><input class="input" type="date" id="e-{{ key }}" name="end"></div>
-      </div>
-      <button class="btn btn-primary" type="submit">⬇ Download CSV</button>
-    </form>
-  </section>
-{% endfor %}
-</div>
-<p class="muted small">Food History can also be exported from the <a href="{{ url_for('history.index') }}">history page</a>.</p>
-{% endblock %}
-</file>
-
 <file path="templates/reset_password.html">
 {% extends "public_base.html" %}
 {% from "_macros.html" import field %}
@@ -3179,61 +2363,6 @@ small, .small { font-size: .85rem; } .muted { color: var(--muted); } .block { di
     {{ field(form.confirm_password, autocomplete="new-password") }}
     <button class="btn btn-primary btn-block" type="submit">Reset password</button>
   </form>
-</div>
-{% endblock %}
-</file>
-
-<file path="templates/settings.html">
-{% extends "base.html" %}
-{% from "_macros.html" import field, check, csrf %}
-{% block title %}Settings{% endblock %}
-{% block content %}
-<div class="page-head"><div><h1>Settings</h1><p class="muted">Manage your profile, security and notification preferences.</p></div></div>
-<div class="grid-2">
-  <section class="card">
-    <h2>👤 Profile</h2>
-    <p class="muted">Email address: <strong>{{ current_user.email }}</strong> <small>(cannot be changed)</small></p>
-    <form method="post" action="{{ url_for('settings.update_profile') }}" novalidate>{{ profile_form.hidden_tag() }}
-      {{ field(profile_form.full_name) }}<button class="btn btn-primary" type="submit">Save profile</button></form>
-  </section>
-
-  <section class="card">
-    <h2>🔒 Change password</h2>
-    <form method="post" action="{{ url_for('settings.change_password') }}" novalidate>{{ password_form.hidden_tag() }}
-      {{ field(password_form.current_password, autocomplete="current-password") }}
-      {{ field(password_form.new_password, hint="At least 8 characters, with a letter and a number.", autocomplete="new-password") }}
-      {{ field(password_form.confirm_password, autocomplete="new-password") }}
-      <button class="btn btn-primary" type="submit">Change password</button></form>
-  </section>
-
-  <section class="card">
-    <h2>🔔 Notification preferences</h2>
-    <form method="post" action="{{ url_for('settings.update_preferences') }}" novalidate>{{ pref_form.hidden_tag() }}
-      {{ check(pref_form.notifications_enabled) }}
-      {{ field(pref_form.alert_days, hint="Notifications are created when food is within this many days of expiring, on the day it expires, and after it expires. Statuses and the Consume First list always use the fixed rules (Critical ≤ 2 days, Expiring Soon 3-5, Upcoming 6-7).") }}
-      <button class="btn btn-primary" type="submit">Save preferences</button></form>
-  </section>
-
-  <section class="card">
-    <h2>🗂️ Data management</h2>
-    <p class="muted">Sample data is clearly tagged “Sample” and never mixed up with your own records.</p>
-    <div class="btn-stack">
-      {% if sample_count %}
-        <a class="btn btn-ghost btn-block" href="{{ url_for('settings.remove_sample') }}">Remove sample data ({{ sample_count }} records)</a>
-      {% else %}
-        <form method="post" action="{{ url_for('settings.load_sample') }}">{{ csrf() }}<button class="btn btn-ghost btn-block" type="submit">Load sample data</button></form>
-      {% endif %}
-      <a class="btn btn-ghost btn-block" href="{{ url_for('reports.index') }}">📄 Download reports (CSV)</a>
-      <a class="btn btn-ghost btn-block" href="{{ url_for('history.export') }}">⬇ Export full history (CSV)</a>
-      <a class="btn btn-danger-ghost btn-block" href="{{ url_for('settings.reset_data') }}">Delete all my food data…</a>
-    </div>
-  </section>
-
-  <section class="card">
-    <h2>🚪 Session</h2>
-    <p class="muted">Signed in as {{ current_user.email }}.</p>
-    <form method="post" action="{{ url_for('auth.logout') }}">{{ csrf() }}<button class="btn btn-ghost" type="submit">Log out</button></form>
-  </section>
 </div>
 {% endblock %}
 </file>
@@ -3271,131 +2400,6 @@ u = make_user()
 ⋮----
 @pytest.fixture()
 def auth_client(app, client, user)
-</file>
-
-<file path="tests/test_analytics.py">
-def _scenario(user)
-⋮----
-# milk: price 10 for 2 L. eat 1 L (saved 5), discard 1 L (lost 5)
-milk = make_item(user, "Milk", days=3, qty=2, price=10, category="Dairy")
-⋮----
-# apples: 4 pieces for 8. eat all 4 after expiry (value 8 consumed, not "saved")
-apples = make_item(user, "Apples", days=-1, qty=4, price=8, category="Fruits", unit="Pieces")
-⋮----
-# bread: discard everything (worth 3)
-bread = make_item(user, "Bread", days=-2, qty=1, price=3, category="Bakery Products", unit="Pieces")
-⋮----
-def test_summary_numbers(app, user)
-⋮----
-s = an.summary(user.id, today(), today())
-⋮----
-assert s["consumed_value"] == 13.0           # 5 + 8
-assert s["money_saved"] == 5.0               # only the milk, eaten before expiry
-assert s["money_lost"] == 8.0                # 5 + 3
-⋮----
-# waste% = discarded fractions (0.5 + 1.0) / (consumed 0.5 + 1.0 + discarded 1.5)
-⋮----
-def test_same_unit_never_counted_twice(app, user)
-⋮----
-item = make_item(user, "Milk", days=3, qty=2, price=10)
-⋮----
-assert s["consumed_fraction"] + s["discarded_fraction"] == 1.0  # exactly the purchased amount
-⋮----
-def test_date_filters(app, user)
-⋮----
-item = make_item(user, "Milk", days=3, qty=4, price=8)
-old = svc.consume(item, 1)
-⋮----
-mid = svc.consume(item, 1)
-⋮----
-n = lambda p, **k: an.summary(user.id, *an.resolve_period(p, user_id=user.id, **k)[:2])["consumed_events"]
-⋮----
-assert an.resolve_period("custom", "2026-02-01", "2026-01-01")[3]  # error message
-⋮----
-def test_monthly_buckets_for_long_ranges(app, user)
-⋮----
-s = an.summary(user.id, today() - timedelta(days=364), today())
-⋮----
-s = an.summary(user.id, today() - timedelta(days=6), today())
-⋮----
-def test_analytics_page_charts_and_updates(app, auth_client, user)
-⋮----
-html = auth_client.get("/analytics").get_data(as_text=True)
-⋮----
-empty_png = auth_client.get("/charts/consumed_vs_discarded.png?period=month")
-⋮----
-html = auth_client.get("/analytics?period=week").get_data(as_text=True)
-⋮----
-sizes = {}
-⋮----
-r = auth_client.get(f"/charts/{name}.png?period=week")
-⋮----
-def test_charts_require_login_and_are_per_user(app, client, user)
-⋮----
-def test_csv_reports(app, auth_client, user)
-⋮----
-other = make_user("b@example.com", "Bob")
-⋮----
-r = auth_client.get(f"/reports/download/{kind}")
-text = r.get_data(as_text=True)
-⋮----
-fin = auth_client.get("/reports/download/financial").get_data(as_text=True)
-⋮----
-cat = auth_client.get("/reports/download/inventory?category=Dairy").get_data(as_text=True)
-⋮----
-def test_csv_formula_injection_neutralised(app, auth_client, user)
-⋮----
-text = auth_client.get("/reports/download/inventory").get_data(as_text=True)
-⋮----
-def test_history_filters_and_export(app, auth_client, user)
-⋮----
-h = auth_client.get("/history").get_data(as_text=True)
-⋮----
-only = auth_client.get("/history?type=discarded").get_data(as_text=True)
-⋮----
-cat = auth_client.get("/history?category=Dairy").get_data(as_text=True)
-table = cat.split("<tbody>")[1]
-⋮----
-future = auth_client.get("/history?start=2099-01-01").get_data(as_text=True)
-⋮----
-csv_text = auth_client.get("/history/export.csv?type=discarded").get_data(as_text=True)
-⋮----
-def test_recommendations_use_real_data(app, auth_client, user)
-⋮----
-empty = auth_client.get("/recommendations").get_data(as_text=True)
-⋮----
-v = make_item(user, f"Spinach{i}", days=-5, qty=1, price=2, category="Vegetables", unit="Packs")
-⋮----
-html = auth_client.get("/recommendations").get_data(as_text=True)
-⋮----
-def test_dashboard_stats_from_database(app, auth_client, user)
-⋮----
-done = make_item(user, "Done", days=3, qty=1, price=6)
-⋮----
-html = auth_client.get("/dashboard").get_data(as_text=True)
-⋮----
-cards = re.findall(r'<a class="stat[^>]*>.*?<strong>([^<]+)</strong><small>([^<]+?) ?(?:<em>|</small>)', html, re.S)
-vals = {label.strip(): value for value, label in cards}
-⋮----
-def test_sample_data_lifecycle(app, auth_client, user)
-⋮----
-items = FoodItem.query.all()
-⋮----
-active = {i.food_name: i.status.key for i in items if i.is_active}
-⋮----
-mine = make_item(user, "My Real Food", days=3)
-⋮----
-def test_settings(app, auth_client, user)
-⋮----
-r = auth_client.post("/settings/profile", data={"profile-full_name": "Alice Renamed"})
-⋮----
-r = auth_client.post("/settings/password", data={"pw-current_password": "wrong", "pw-new_password": "Another123", "pw-confirm_password": "Another123"})
-⋮----
-r = auth_client.post("/settings/password", data={"pw-current_password": "Password123", "pw-new_password": "Another123", "pw-confirm_password": "Another123"})
-⋮----
-r = auth_client.post("/settings/preferences", data={"pref-alert_days": "9"})
-⋮----
-r = auth_client.post("/settings/preferences", data={"pref-alert_days": "4"})
 </file>
 
 <file path="tests/test_auth.py">
@@ -3684,42 +2688,6 @@ item = make_item(other, "Secret", days=0)
 n = Notification.query.filter_by(user_id=other.id).one()
 </file>
 
-<file path="tests/test_fefo.py">
-def names(entries)
-⋮----
-def test_nearest_expiration_first_and_priorities(app, user)
-⋮----
-r = fefo_for_user(user.id)
-⋮----
-def test_equal_dates_sorted_alphabetically(app, user)
-⋮----
-def test_zero_quantity_and_completed_excluded(app, user)
-⋮----
-zero = make_item(user, "Empty", days=1)
-⋮----
-def test_expired_items_are_separate(app, user)
-⋮----
-def test_list_reorders_when_inventory_changes(app, auth_client, user)
-⋮----
-a = make_item(user, "A", days=5)
-⋮----
-html = auth_client.get("/consume-first").get_data(as_text=True)
-⋮----
-# consume B -> A must now be first / B gone
-b = [i for i in user.foods if i.food_name == "B"][0]
-⋮----
-def test_consume_first_page_has_working_button(app, auth_client, user)
-⋮----
-item = make_item(user, "Milk", days=1)
-⋮----
-def test_pure_function_does_not_need_db()
-⋮----
-class It:  # duck-typed item
-⋮----
-def __init__(self, n, d, q=1, c=False)
-r = build_fefo([It("b", 2), It("a", 2), It("z", -1), It("q", 1, q=0)])
-</file>
-
 <file path="tests/test_inventory.py">
 def form(**kw)
 ⋮----
@@ -3803,99 +2771,6 @@ uploads/*
 generated_charts/*
 !generated_charts/.gitkeep
 .pytest_cache/
-</file>
-
-<file path="app.py">
-"""FreshTrack - Smart Expiration Tracker and Food Waste Reducer (Flask application)."""
-⋮----
-csrf = CSRFProtect()
-login_manager = LoginManager()
-migrate = Migrate()
-⋮----
-@event.listens_for(Engine, "connect")
-def _sqlite_foreign_keys(dbapi_connection, _)
-⋮----
-"""Enforce foreign keys on SQLite connections."""
-⋮----
-cur = dbapi_connection.cursor()
-⋮----
-@login_manager.user_loader
-def load_user(user_id)
-⋮----
-def create_app(config: dict | None = None) -> Flask
-⋮----
-app = Flask(__name__)
-⋮----
-uri = app.config["SQLALCHEMY_DATABASE_URI"]
-⋮----
-db.create_all()  # no-op when the tables already exist; data persists in SQLite
-⋮----
-def _register_hooks(app)
-⋮----
-@app.before_request
-    def refresh_notifications()
-⋮----
-"""Auto-generate notifications/expired records whenever a user uses the app."""
-⋮----
-@app.context_processor
-    def inject_globals()
-⋮----
-unread = 0
-⋮----
-unread = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
-⋮----
-@app.after_request
-    def security_headers(resp)
-⋮----
-# The app uses no JavaScript at all, so scripts are blocked outright.
-⋮----
-def _register_filters(app)
-⋮----
-@app.template_filter("qty")
-    def qty(v)
-⋮----
-@app.template_filter("money")
-    def money(v)
-⋮----
-@app.template_filter("d")
-    def fmt_date(v)
-⋮----
-@app.template_filter("dt")
-    def fmt_dt(v)
-⋮----
-def _register_errors(app)
-⋮----
-@app.errorhandler(404)
-    def not_found(_)
-⋮----
-@app.errorhandler(403)
-    def forbidden(_)
-⋮----
-return render_template("errors/404.html"), 404  # never reveal other users' records
-⋮----
-@app.errorhandler(413)
-    def too_large(_)
-⋮----
-@app.errorhandler(500)
-    def server_error(_)
-⋮----
-def _register_cli(app)
-⋮----
-@app.cli.command("seed-demo")
-@click.option("--email", default="demo@example.com")
-@click.option("--password", default="FreshTrack123")
-    def seed_demo(email, password)
-⋮----
-"""Create a demo account pre-loaded with clearly-flagged sample data."""
-⋮----
-user = User.query.filter_by(email=email).first()
-⋮----
-user = User(full_name="Demo User", email=email)
-⋮----
-@app.cli.command("sync-notifications")
-    def sync_notifications()
-⋮----
-"""Generate expiration notifications for every user (run from cron if desired)."""
 </file>
 
 <file path="config.py">
@@ -4119,6 +2994,1902 @@ email-validator>=2.1
 Werkzeug>=3.0
 matplotlib>=3.8
 pytest>=8.0
+</file>
+
+<file path="models/food.py">
+class FoodItem(db.Model)
+⋮----
+__tablename__ = "food_inventory"
+__table_args__ = (
+⋮----
+id = db.Column(db.Integer, primary_key=True)
+user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+food_name = db.Column(db.String(100), nullable=False)
+category = db.Column(db.String(40), nullable=False)
+quantity = db.Column(db.Float, nullable=False)           # quantity still available
+initial_quantity = db.Column(db.Float, nullable=False)   # quantity bought / recorded
+unit = db.Column(db.String(20), nullable=False)
+purchase_date = db.Column(db.Date, nullable=False)
+expiration_date = db.Column(db.Date, nullable=False)
+storage_location = db.Column(db.String(40), nullable=False)
+# Total estimated price paid for `initial_quantity`.
+estimated_price = db.Column(db.Float, nullable=False, default=0.0)
+image_filename = db.Column(db.String(120))
+notes = db.Column(db.String(500))
+is_completed = db.Column(db.Boolean, nullable=False, default=False)
+is_sample = db.Column(db.Boolean, nullable=False, default=False)
+created_at = db.Column(db.DateTime, nullable=False, default=datetime.now)
+updated_at = db.Column(db.DateTime, nullable=False, default=datetime.now,
+⋮----
+owner = db.relationship("User", back_populates="foods")
+activities = db.relationship("FoodActivity", back_populates="food_item",
+⋮----
+# ---- derived values -------------------------------------------------
+⋮----
+@property
+    def status(self)
+⋮----
+@property
+    def days_left(self) -> int
+⋮----
+@property
+    def unit_price(self) -> float
+⋮----
+"""Estimated price of ONE unit (total price / purchased quantity)."""
+⋮----
+@property
+    def remaining_value(self) -> float
+⋮----
+@property
+    def is_active(self) -> bool
+⋮----
+@property
+    def icon(self) -> str
+⋮----
+"""Two-letter abbreviation for this category (used as text thumbnail fallback)."""
+⋮----
+def __repr__(self)
+</file>
+
+<file path="services/constants.py">
+"""Shared option lists used by forms, services and templates."""
+⋮----
+# CATEGORY_ICONS previously held emoji; replaced with text initials in the
+# thumb() macro. Kept as a dict mapping category → 2-char abbreviation for
+# any future use (e.g. aria labels).
+CATEGORY_ICONS = {
+CATEGORIES = list(CATEGORY_ICONS)
+⋮----
+UNITS = ["Pieces", "Kilograms", "Grams", "Liters", "Milliliters", "Packs", "Bottles",
+LOCATIONS = ["Refrigerator", "Freezer", "Pantry", "Kitchen Cabinet", "Other"]
+DISPOSAL_REASONS = ["Expired", "Spoiled", "Excess Food", "Damaged", "Other"]
+⋮----
+# Activity types stored in food_activity_history.activity_type
+ACTIVITY_LABELS = {
+CONSUMPTION_TYPES = ("consumed", "partially_consumed")
+</file>
+
+<file path="static/css/forms.css">
+/* ============================================================
+   FreshTrack – Forms
+   Kitchen Ledger design language
+   ============================================================ */
+⋮----
+.form-group { margin-bottom: 1rem; }
+.form-group > label {
+⋮----
+/* Space between last field and submit button */
+.form-group + .btn,
+⋮----
+.input,
+.input:focus,
+textarea.input  { resize: vertical; min-height: 5rem; }
+input[type=file].input { padding: .5rem; }
+⋮----
+.has-error .input { border-color: var(--stamp); background: var(--stamp-bg); }
+.field-error { color: var(--stamp); font-size: .82rem; margin: .3rem 0 0; font-weight: 600; }
+.hint { color: var(--ink-faint); font-size: .82rem; margin: .3rem 0 0; }
+⋮----
+.check-label { display: flex; align-items: center; gap: .6rem; font-weight: 500; cursor: pointer; font-size: .9rem; }
+.check-label input { width: 1rem; height: 1rem; accent-color: var(--ink); }
+⋮----
+.form-card { max-width: 860px; }
+.form-card.narrow { max-width: 520px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.25rem; }
+.span-2 { grid-column: span 2; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .8rem; }
+⋮----
+.current-image { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+⋮----
+.report-form .btn { margin-top: .25rem; }
+</file>
+
+<file path="static/css/responsive.css">
+/* ============================================================
+   FreshTrack – Responsive
+   Kitchen Ledger design language
+   ============================================================ */
+⋮----
+@media (max-width: 1200px) {
+⋮----
+.main { padding: 2rem 1.75rem 3rem; }
+.stat-grid { grid-template-columns: repeat(3, 1fr); }
+.stat:nth-child(3) { border-right: 0; }
+.stat:nth-child(4) { border-top: 1px solid var(--rule); }
+⋮----
+@media (max-width: 1100px) {
+⋮----
+.dash-layout { grid-template-columns: 1fr; }
+.grid-2, .chart-grid { grid-template-columns: 1fr; }
+.hero { grid-template-columns: 1fr; gap: 2rem; }
+.hero h1 { font-size: 2.75rem; }
+.feature-grid { grid-template-columns: repeat(2, 1fr); }
+.steps { grid-template-columns: repeat(2, 1fr); }
+⋮----
+@media (max-width: 900px) {
+⋮----
+/* Mobile top bar */
+.topbar {
+.topbar .brand { flex: 1; }
+.hamburger {
+.nav-toggle:focus-visible ~ .topbar .hamburger { outline: 2px solid var(--ink); }
+.topbar-add {
+⋮----
+.sidebar {
+.nav-toggle:checked ~ .sidebar { transform: none; }
+.nav-toggle:checked ~ .nav-overlay {
+.main { margin-left: 0; }
+⋮----
+@media (max-width: 800px) {
+⋮----
+h1 { font-size: 1.75rem; }
+.public-header, .public-main { padding-left: 1rem; padding-right: 1rem; }
+.hero h1 { font-size: 2.2rem; }
+.feature-grid, .steps { grid-template-columns: 1fr; }
+.feature { border-right: 0; border-bottom: 1px solid var(--rule); }
+.steps li { border-right: 0; border-bottom: 1px solid var(--rule); }
+.steps li:last-child { border-bottom: 0; }
+.form-grid { grid-template-columns: 1fr; }
+.span-2 { grid-column: auto; }
+.details { grid-template-columns: 7rem 1fr; }
+.stat-grid { grid-template-columns: repeat(2, 1fr); }
+.stat:nth-child(3) { border-right: 1px solid var(--rule); }
+.stat:nth-child(2n) { border-right: 0; }
+.stat { border-top: 1px solid var(--rule); }
+.stat:nth-child(-n+2) { border-top: 0; }
+.quick-actions, .mini-stats { grid-template-columns: 1fr 1fr; }
+.filter-bar .form-group { flex: 1 1 140px; }
+⋮----
+/* Tables → stacked cards on mobile */
+.table thead { display: none; }
+.table, .table tbody, .table tr, .table td { display: block; width: 100%; }
+.table tr { border-bottom: 6px solid var(--paper); }
+.table td {
+.table td::before {
+.table td.actions { flex-wrap: wrap; justify-content: flex-end; }
+⋮----
+/* Row status on mobile */
+.row-expired, .row-critical, .row-soon, .row-upcoming, .row-safe {
+.row-expired  { border-left-color: var(--stamp); }
+.row-critical { border-left-color: var(--dark-red); }
+.row-soon     { border-left-color: var(--orange); }
+.row-upcoming { border-left-color: #d4a017; }
+.row-safe     { border-left-color: var(--forest); }
+.row-expired  td:first-child,
+⋮----
+@media (max-width: 480px) {
+⋮----
+.stat-grid { grid-template-columns: 1fr; }
+.stat { border-right: 0; border-top: 1px solid var(--rule); }
+.stat:first-child { border-top: 0; }
+.page-head .btn { width: 100%; }
+.main { padding: 1.25rem 1rem 3rem; }
+⋮----
+@media (prefers-reduced-motion: reduce) {
+⋮----
+* { transition: none !important; }
+</file>
+
+<file path="templates/errors/404.html">
+{% extends "public_base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block content %}
+<div class="auth-card center">
+  <h1>404 &mdash; Not found</h1>
+  <p class="muted">We couldn&rsquo;t find that page, or it doesn&rsquo;t belong to your account.</p>
+  <a class="btn btn-primary" href="{{ url_for('main.landing') }}">Back to FreshTrack</a>
+</div>
+{% endblock %}
+</file>
+
+<file path="templates/errors/500.html">
+{% extends "public_base.html" %}
+{% block title %}Something went wrong{% endblock %}
+{% block content %}
+<div class="auth-card center">
+  <h1>Something went wrong</h1>
+  <p class="muted">{{ message or "An unexpected error occurred. Nothing was lost; please try again." }}</p>
+  <a class="btn btn-primary" href="{{ url_for('main.landing') }}">Back to FreshTrack</a>
+</div>
+{% endblock %}
+</file>
+
+<file path="templates/_macros.html">
+{# ============================================================
+   FreshTrack – Template macros
+   Kitchen Ledger design language
+   icon() is registered as a Jinja global via app.py → icon_service.py
+   ============================================================ #}
+
+{% macro csrf() -%}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+
+{# Flat mono badge #}
+{% macro badge(status) -%}
+  <span class="badge badge-{{ status.css }}">{{ status.label }}</span>
+{%- endmacro %}
+
+{# Priority / days label #}
+{% macro priority(status) -%}
+  <span class="badge badge-{{ status.css }}">{{ status.priority }}</span>
+{%- endmacro %}
+
+{# Sample data marker #}
+{% macro sample_tag(item) -%}
+  {% if item.is_sample %}<span class="tag-sample" title="Demo record">sample</span>{% endif %}
+{%- endmacro %}
+
+{# Thumbnail: photo or two-letter text initial box — no emoji #}
+{% macro thumb(item) -%}
+  {% if item.image_filename %}
+    <img class="thumb"
+         src="{{ url_for('inventory.uploaded_file', filename=item.image_filename) }}"
+         alt="{{ item.food_name }}"
+         loading="lazy">
+  {% else %}
+    <span class="thumb thumb-initials" aria-hidden="true">{{ item.food_name[:2]|upper }}</span>
+  {% endif %}
+{%- endmacro %}
+
+{# Form field wrapper #}
+{% macro field(f, hint=None, extra_class='') %}
+  <div class="form-group {{ extra_class }}{% if f.errors %} has-error{% endif %}">
+    {{ f.label }}
+    {{ f(class="input", **kwargs) }}
+    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+    {% for e in f.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+  </div>
+{% endmacro %}
+
+{# Checkbox field #}
+{% macro check(f, hint=None) %}
+  <div class="form-group form-check{% if f.errors %} has-error{% endif %}">
+    <label class="check-label">{{ f() }} <span>{{ f.label.text }}</span></label>
+    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+    {% for e in f.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+  </div>
+{% endmacro %}
+
+{# Empty state — dashed border box, no decorative icon #}
+{% macro empty(icon_unused, title, text) %}
+  <div class="empty">
+    <h3>{{ title }}</h3>
+    <p>{{ caller() if caller else text }}</p>
+  </div>
+{% endmacro %}
+
+{# Consume / partial / discard action buttons #}
+{% macro consume_buttons(item, next_url) %}
+  <form method="post" action="{{ url_for('consumption.consume', item_id=item.id) }}" class="inline-form">
+    {{ csrf() }}
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <button class="btn btn-primary btn-sm" type="submit">Mark consumed</button>
+  </form>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('consumption.partial', item_id=item.id, next=next_url) }}">Partial</a>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('consumption.discard', item_id=item.id, next=next_url) }}">Discard</a>
+{% endmacro %}
+</file>
+
+<file path="templates/alerts.html">
+{% extends "base.html" %}
+{% from "_macros.html" import badge, priority, thumb, sample_tag, empty, csrf %}
+{% block title %}Expiration Alerts{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Expiration Alerts</h1>
+    <p class="muted">Statuses update automatically from today's date. Notifications are generated whenever you use the app.</p>
+  </div>
+</div>
+
+{% macro group(title, entries, css) %}
+  {% if entries %}
+  <section class="card card-{{ css }}">
+    <h2>{{ title }} <span class="count">{{ entries|length }}</span></h2>
+    <ul class="item-list">
+      {% for e in entries %}
+      <li>
+        <a class="item-main" href="{{ url_for('inventory.view', item_id=e.item.id) }}">
+          {{ thumb(e.item) }}
+          <div>
+            <strong>{{ e.item.food_name }}</strong> {{ sample_tag(e.item) }}
+            <small>{{ e.item.expiration_date|d }} &middot; {{ e.item.quantity|qty }} {{ e.item.unit|lower }} &middot; {{ e.item.storage_location }}</small>
+          </div>
+        </a>
+        <div class="item-side">
+          <span class="days days-{{ e.status.css }}">{{ e.status.days_text }}</span>
+          {{ badge(e.status) }}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+{% endmacro %}
+
+{{ group('Expired &mdash; inspect or discard', fefo.expired, 'expired') }}
+{{ group('Critical: expires within 2 days', groups.critical, 'critical') }}
+{{ group('Expiring soon: 3&ndash;5 days', groups.soon, 'soon') }}
+{{ group('Upcoming: 6&ndash;7 days', groups.upcoming, 'upcoming') }}
+{% if not fefo.expired and not groups.critical and not groups.soon and not groups.upcoming %}
+  <section class="card">{{ empty('', 'No expiration concerns', 'Nothing is expired or expiring within 7 days.') }}</section>
+{% endif %}
+
+<section class="card" id="notifications">
+  <div class="card-head">
+    <h2>Notification Centre
+      {% if unread_count %}<span class="count">{{ unread_count }} unread</span>{% endif %}
+    </h2>
+    <div class="btn-row">
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('expiration.alerts', filter='all' if only_unread else 'unread') }}">
+        {{ 'Show all' if only_unread else 'Show unread only' }}
+      </a>
+      {% if unread_count %}
+        <form method="post" action="{{ url_for('notifications.mark_all_read') }}" class="inline-form">
+          {{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Mark all as read</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+  {% if notifs %}
+  <ul class="notif-list">
+    {% for n in notifs %}
+    <li class="notif notif-{{ n.css }} {{ '' if n.is_read else 'unread' }}">
+      <div>
+        <strong>{{ n.title }}: {{ n.food_name }}</strong>
+        {% if not n.is_read %}<span class="badge badge-new">Unread</span>{% else %}<span class="badge badge-done">Read</span>{% endif %}
+        <p>{{ n.message }}</p>
+        <small class="muted">{{ n.created_at|dt }}</small>
+      </div>
+      {% if not n.is_read %}
+        <form method="post" action="{{ url_for('notifications.mark_read', notif_id=n.id) }}">
+          {{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Mark as read</button>
+        </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+    {{ empty('', 'No notifications', 'You will be notified when food is within ' ~ current_user.alert_days ~ ' day(s) of expiring, expires today, or has expired.') }}
+  {% endif %}
+</section>
+{% endblock %}
+</file>
+
+<file path="templates/algorithms.html">
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Algorithm Lab{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Algorithm Lab</h1>
+  <p class="muted">Which data structures FreshTrack uses, why, and how the alternatives compare on the same data.</p></div>
+  <form method="post" action="{{ url_for('algorithms.run') }}">{{ csrf() }}<button class="btn btn-primary" type="submit">{{ icon('play', size='sm') }} Run full benchmark (100 / 1,000 / 10,000)</button></form></div>
+
+<section class="card">
+  <h2>Where each DSA concept is used</h2>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Concept</th><th>Used for</th><th>File</th><th>Cost</th></tr></thead><tbody>
+    <tr><td><strong>Min-heap (priority queue)</strong></td><td>FEFO order, Consume First list and dashboard top 5</td><td><code>services/dsa/min_heap.py</code>, <code>fefo_algorithm.py</code></td><td>push/pop O(log n), heapify O(n)</td></tr>
+    <tr><td><strong>AVL tree (self-balancing BST)</strong></td><td>Name index: sort by name, duplicate-purchase detection</td><td><code>services/dsa/avl_tree.py</code>, <code>inventory_index.py</code></td><td>search/insert/delete O(log n)</td></tr>
+    <tr><td><strong>Linked stack (LIFO)</strong></td><td>“Undo last action” on the History page</td><td><code>services/dsa/linked_stack.py</code>, <code>undo_service.py</code></td><td>push/pop/peek O(1)</td></tr>
+    <tr><td><strong>Insertion / merge / heap sort</strong></td><td>Compared below (heap sort is the FEFO ordering)</td><td><code>services/dsa/sorting.py</code></td><td>O(n²) / O(n log n) / O(n log n)</td></tr>
+    <tr><td><strong>Linear / binary search</strong></td><td>Compared against the AVL lookup</td><td><code>services/dsa/searching.py</code></td><td>O(n) / O(log n)</td></tr>
+  </tbody></table></div>
+</section>
+
+<h2 class="section-title">Measured results (best of runs, milliseconds)</h2>
+<div class="grid-2">
+<section class="card"><h2>1. Ordering the inventory</h2>
+  <div class="table-wrap"><table class="table"><thead><tr><th>n</th><th>Insertion</th><th>Merge</th><th>Heap</th><th>sorted()</th></tr></thead><tbody>
+  {% for r in res.sort %}<tr><td>{{ '{:,}'.format(r.n) }}</td><td>{{ '%.3f'|format(r.insertion) }}</td><td>{{ '%.3f'|format(r.merge) }}</td><td>{{ '%.3f'|format(r.heap) }}</td><td>{{ '%.3f'|format(r.builtin) }}</td></tr>{% endfor %}</tbody></table></div>
+  <img src="{{ url_for('algorithms.chart', name='sorting') }}" alt="Sorting benchmark chart" width="704" height="440"></section>
+<section class="card"><h2>2. Picking the 5 most urgent</h2>
+  <div class="table-wrap"><table class="table"><thead><tr><th>n</th><th>Sort, then slice</th><th>Heap top-5</th></tr></thead><tbody>
+  {% for r in res.topk %}<tr><td>{{ '{:,}'.format(r.n) }}</td><td>{{ '%.3f'|format(r.sort_then_slice) }}</td><td>{{ '%.3f'|format(r.heap) }}</td></tr>{% endfor %}</tbody></table></div>
+  <img src="{{ url_for('algorithms.chart', name='topk') }}" alt="Top-k benchmark chart" width="704" height="440"></section>
+</div>
+<section class="card"><h2>3. Finding items by name ({{ res.lookups }} lookups averaged)</h2>
+  <div class="table-wrap"><table class="table"><thead><tr><th>n</th><th>Linear (ms/lookup)</th><th>Binary (ms/lookup)</th><th>AVL (ms/lookup)</th><th>AVL build (ms)</th><th>AVL height</th></tr></thead><tbody>
+  {% for r in res.search %}<tr><td>{{ '{:,}'.format(r.n) }}</td><td>{{ '%.5f'|format(r.linear) }}</td><td>{{ '%.5f'|format(r.binary) }}</td><td>{{ '%.5f'|format(r.avl) }}</td><td>{{ '%.2f'|format(r.avl_build) }}</td><td>{{ r.avl_height }}</td></tr>{% endfor %}</tbody></table></div>
+  <img src="{{ url_for('algorithms.chart', name='search') }}" alt="Search benchmark chart" width="704" height="440"></section>
+
+<section class="card definitions"><h2>What the numbers say (at n = {{ '{:,}'.format(v.n) }})</h2>
+<ul>
+  <li><strong>Insertion sort is the wrong choice</strong>: about {{ '%.0f'|format(v.insertion_vs_merge) }}× slower than merge sort and {{ '%.0f'|format(v.insertion_vs_heap) }}× slower than heap sort, and the gap grows with n (quadratic vs n log n).</li>
+  <li><strong>Why a heap for FEFO</strong>: merge sort is a little faster for a one-off full sort, but FEFO needs a <em>priority queue</em>: new items arrive and the next-to-expire item is needed repeatedly. A heap inserts in O(log n) instead of re-sorting, and top-5 is several times faster than sorting everything.</li>
+  <li><strong>Why an AVL tree for names</strong>: linear search is about {{ '%.0f'|format(v.linear_vs_avl) }}× slower than an AVL lookup. A sorted array + binary search is just as fast to <em>read</em>, but costs O(n) to insert; the AVL tree keeps both lookups and inserts at O(log n), and in-order traversal gives the sorted list for free.</li>
+  <li>All outputs were checked to be identical before timing was reported. Times vary a little between computers; the <em>trend</em> is what matters.</li>
+</ul></section>
+{% endblock %}
+</file>
+
+<file path="templates/analytics.html">
+{% extends "base.html" %}
+{% block title %}Food Analytics{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Food Analytics</h1>
+    <p class="muted">{{ label }}{% if category %} &middot; {{ category }}{% endif %}: {{ s.start|d }} &ndash; {{ s.end|d }}</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('reports.index') }}">
+    {{ icon('download', size='sm') }} Download reports
+  </a>
+</div>
+
+<form method="get" class="card filter-bar">
+  <div class="form-group"><label for="period">Period</label>
+    <select class="input" id="period" name="period">{% for k, v in periods.items() %}<option value="{{ k }}" {{ 'selected' if period == k }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="start">From (custom)</label><input class="input" type="date" id="start" name="start" value="{{ s.start.isoformat() if period == 'custom' else '' }}"></div>
+  <div class="form-group"><label for="end">To (custom)</label><input class="input" type="date" id="end" name="end" value="{{ s.end.isoformat() if period == 'custom' else '' }}"></div>
+  <div class="form-group"><label for="category">Category</label>
+    <select class="input" id="category" name="category"><option value="">All</option>{% for c in categories %}<option value="{{ c }}" {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}</select></div>
+  <div class="btn-row"><button class="btn btn-primary" type="submit">Apply</button><a class="btn btn-ghost" href="{{ url_for('analytics.index') }}">Reset</a></div>
+</form>
+<p class="muted small">Pick "Custom range" and fill both dates to use your own range.</p>
+
+<h2 class="section-title">Consumption</h2>
+<section class="stat-grid">
+  <div class="stat stat-safe"><div><strong>{{ s.consumed_items }}</strong><small>Food items consumed</small></div></div>
+  <div class="stat stat-total"><div><strong class="smaller">{% if s.consumed_by_unit %}{% for u, q in s.consumed_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity consumed</small></div></div>
+  <div class="stat stat-saved"><div><strong class="smaller">{{ s.consumed_by_category[0][0] if s.consumed_by_category else '&ndash;' }}</strong><small>Most consumed category</small></div></div>
+</section>
+
+<h2 class="section-title">Food waste</h2>
+<section class="stat-grid">
+  <div class="stat stat-expired"><div><strong>{{ s.discarded_items }}</strong><small>Items discarded</small></div></div>
+  <div class="stat stat-soon"><div><strong class="smaller">{% if s.discarded_by_unit %}{% for u, q in s.discarded_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity discarded</small></div></div>
+  <div class="stat stat-expired"><div><strong>{{ s.waste_pct }}%</strong><small>Food waste percentage</small></div></div>
+  <div class="stat stat-soon"><div><strong class="smaller">{{ s.discarded_by_category[0][0] if s.discarded_by_category else '&ndash;' }}</strong><small>Most discarded category</small></div></div>
+  <div class="stat stat-total"><div><strong class="smaller">{{ s.discard_reasons[0][0] if s.discard_reasons else '&ndash;' }}</strong><small>Top disposal reason</small></div></div>
+</section>
+
+<h2 class="section-title">Money</h2>
+<section class="stat-grid">
+  <div class="stat stat-money"><div><strong>{{ s.money_saved|money }}</strong><small>Estimated money saved</small></div></div>
+  <div class="stat stat-expired"><div><strong>{{ s.money_lost|money }}</strong><small>Estimated money lost</small></div></div>
+  <div class="stat stat-safe"><div><strong>{{ s.consumed_value|money }}</strong><small>Value of food consumed</small></div></div>
+  <div class="stat stat-soon"><div><strong>{{ s.discarded_value|money }}</strong><small>Value of food discarded</small></div></div>
+</section>
+
+{% if s.discard_reasons or s.consumed_by_category %}
+<div class="grid-2">
+  <section class="card"><h2>Most consumed categories</h2>
+    {% if s.consumed_by_category %}<ol class="plain-list">{% for c, n in s.consumed_by_category[:5] %}<li><span>{{ c }}</span><strong>{{ n }}</strong></li>{% endfor %}</ol>{% else %}<p class="muted">None yet.</p>{% endif %}</section>
+  <section class="card"><h2>Common disposal reasons</h2>
+    {% if s.discard_reasons %}<ol class="plain-list">{% for r, n in s.discard_reasons %}<li><span>{{ r }}</span><strong>{{ n }}</strong></li>{% endfor %}</ol>{% else %}<p class="muted">Nothing discarded in this period.</p>{% endif %}</section>
+</div>
+{% endif %}
+
+<h2 class="section-title">Charts</h2>
+<div class="chart-grid">
+  {% for c in charts %}
+  <figure class="card chart-card">
+    <img src="{{ url_for('analytics.chart', name=c, **query) }}" alt="{{ titles[c] }}" width="704" height="440">
+  </figure>
+  {% endfor %}
+</div>
+
+<section class="card definitions">
+  <h2>How these numbers are calculated</h2>
+  <ul>
+    <li><strong>Every consume or discard is recorded once</strong> and reduces the inventory quantity once, so the same food unit is never counted twice.</li>
+    <li><strong>Item-equivalents</strong> (used in the charts): quantity handled &divide; quantity originally purchased. 1.0 means one whole purchased item, which lets kilograms, litres and pieces be compared fairly.</li>
+    <li><strong>Food waste %</strong> = discarded item-equivalents &divide; (consumed + discarded item-equivalents) &times; 100. Food that expired but has not been recorded as discarded is not counted until you record it.</li>
+    <li><strong>Value of an action</strong> = (estimated price &divide; purchased quantity) &times; quantity.</li>
+    <li><strong>Money saved</strong> = value of food consumed on or before its expiration date. <strong>Money lost</strong> = value of food discarded. Both are estimates based on the prices you entered.</li>
+    <li>Trend charts group by day for ranges up to about two months, otherwise by month.</li>
+  </ul>
+</section>
+{% endblock %}
+</file>
+
+<file path="templates/base.html">
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}FreshTrack{% endblock %} &middot; FreshTrack</title>
+  <meta name="description" content="FreshTrack – track what you have, use it before it turns.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231c1c1a'/%3E%3Ctext x='8' y='22' font-size='16' font-family='Georgia' font-style='italic' fill='%23faf8f3'%3Eft%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/forms.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/responsive.css') }}">
+</head>
+<body>
+{% block body %}
+
+{# ---- Navigation definition -------------------------------- #}
+{% set nav = [
+  ('dashboard.index',        'Dashboard',           'house',      ['dashboard']),
+  ('inventory.list_items',   'My Inventory',        'layers',     ['inventory', 'consumption']),
+  ('expiration.consume_first','Consume First',      'list',       []),
+  ('expiration.alerts',      'Expiration Alerts',   'bell',       ['notifications']),
+  ('analytics.index',        'Food Analytics',      'chart-bar',  ['analytics', 'reports']),
+  ('history.index',          'Food History',        'clock',      ['history']),
+  ('recommendations.index',  'Recommendations',     'tag',        ['recommendations']),
+  ('settings.index',         'Settings',            'settings',   ['settings']),
+] %}
+
+{# ---- Mobile top bar --------------------------------------- #}
+<input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Toggle navigation">
+<header class="topbar">
+  <label for="nav-toggle" class="hamburger" aria-label="Open menu">
+    {{ icon('list', size='lg') }}
+  </label>
+  <a class="brand" href="{{ url_for('dashboard.index') }}">
+    <span class="brand-name">FreshTrack</span>
+  </a>
+  <a class="topbar-add" href="{{ url_for('inventory.add') }}" aria-label="Add food item">
+    {{ icon('plus', size='lg') }}
+  </a>
+</header>
+<label for="nav-toggle" class="nav-overlay"></label>
+
+{# ---- Sidebar --------------------------------------------- #}
+<aside class="sidebar" aria-label="Main navigation">
+  <a class="brand" href="{{ url_for('dashboard.index') }}">
+    {{ icon('leaf', extra_class='brand-icon') }}
+    <span class="brand-name">FreshTrack</span>
+  </a>
+
+  <a class="sidebar-add" href="{{ url_for('inventory.add') }}">
+    {{ icon('plus', size='sm') }} Add item
+  </a>
+
+  <nav>
+    {% for endpoint, label, ico, blueprints in nav %}
+      {% set active = request.endpoint == endpoint or request.blueprint in blueprints %}
+      <a href="{{ url_for(endpoint) }}"
+         class="nav-link{% if active %} active{% endif %}"
+         {% if active %}aria-current="page"{% endif %}>
+        <span class="nav-icon">{{ icon(ico) }}</span>
+        <span>{{ label }}</span>
+        {% if endpoint == 'expiration.alerts' and unread_count %}
+          <span class="nav-count" aria-label="{{ unread_count }} unread">{{ unread_count }}</span>
+        {% endif %}
+      </a>
+    {% endfor %}
+
+    <form method="post" action="{{ url_for('auth.logout') }}" class="logout-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="nav-link nav-button">
+        <span class="nav-icon">{{ icon('log-out') }}</span>
+        <span>Log out</span>
+      </button>
+    </form>
+  </nav>
+
+  <div class="sidebar-user">
+    <span class="avatar" aria-hidden="true">{{ current_user.full_name[:1]|upper }}</span>
+    <div>
+      <strong>{{ current_user.full_name }}</strong>
+      <small>{{ current_user.email }}</small>
+    </div>
+  </div>
+</aside>
+
+{# ---- Main content ---------------------------------------- #}
+<main class="main" id="main">
+  {% include "_flashes.html" %}
+  {% block content %}{% endblock %}
+</main>
+
+{% endblock %}
+</body>
+</html>
+</file>
+
+<file path="templates/consume_form.html">
+{% extends "base.html" %}
+{% from "_macros.html" import field, badge, thumb %}
+{% block title %}{{ 'Partially consume' if mode == 'partial' else 'Discard' }} {{ item.food_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div class="detail-title">{{ thumb(item) }}<div>
+  <h1>{{ 'Partially consumed' if mode == 'partial' else 'Discard food' }}: {{ item.food_name }}</h1>
+  <p class="muted">{{ item.quantity|qty }} {{ item.unit|lower }} available · expires {{ item.expiration_date|d }} {{ badge(status) }}</p></div></div></div>
+
+<form method="post" class="card form-card narrow" novalidate>
+  {{ form.hidden_tag() }}
+  {% if request.args.get('next') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}
+  {% if mode == 'partial' and status.is_expired %}<p class="callout warn">{{ icon('circle-x', size='sm') }} This item is past its date. Inspect it carefully; consider discarding it instead.</p>{% endif %}
+  {{ field(form.quantity, hint="Maximum: " ~ (item.quantity|qty) ~ " " ~ (item.unit|lower)) }}
+  {% if mode == 'discard' %}{{ field(form.reason) }}
+    <p class="hint">Estimated loss uses {{ item.unit_price|money }} per unit.</p>{% endif %}
+  <div class="btn-row">
+    <button class="btn {{ 'btn-primary' if mode == 'partial' else 'btn-danger' }}" type="submit">{{ 'Record consumption' if mode == 'partial' else 'Record discard' }}</button>
+    <a class="btn btn-ghost" href="{{ request.args.get('next') if request.args.get('next', '').startswith('/') and not request.args.get('next', '').startswith('//') else url_for('inventory.view', item_id=item.id) }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}
+</file>
+
+<file path="templates/history.html">
+{% extends "base.html" %}
+{% from "_macros.html" import empty, csrf %}
+{% block title %}Food History{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Food History</h1><p class="muted">Everything that happened to your food: added, edited, consumed, discarded, expired, plus past notifications.</p></div>
+  <a class="btn btn-ghost" href="{{ url_for('history.export', **export_query) }}">{{ icon('download', size='sm') }} Export CSV</a></div>
+
+{% if last %}
+<div class="card undo-bar"><div><strong>{{ icon('rotate-ccw', size='sm') }} Last action:</strong> {{ last.activity_type|replace('_',' ')|capitalize }} {{ last.quantity|qty }} {{ (last.unit or '')|lower }} of {{ last.food_name_snapshot }} <small class="muted">({{ last.activity_date|dt }})</small></div>
+<form method="post" action="{{ url_for('history.undo') }}">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Undo last action</button></form></div>
+{% endif %}
+<form method="get" class="card filter-bar">
+  <div class="form-group"><label for="type">Activity type</label>
+    <select class="input" id="type" name="type"><option value="">All</option>{% for k, v in labels.items() %}<option value="{{ k }}" {{ 'selected' if f.type == k }}>{{ v }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="category">Category</label>
+    <select class="input" id="category" name="category"><option value="">All</option>{% for c in categories %}<option value="{{ c }}" {{ 'selected' if f.category == c }}>{{ c }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="start">From</label><input class="input" type="date" id="start" name="start" value="{{ f.start }}"></div>
+  <div class="form-group"><label for="end">To</label><input class="input" type="date" id="end" name="end" value="{{ f.end }}"></div>
+  <div class="btn-row"><button class="btn btn-primary" type="submit">Filter</button><a class="btn btn-ghost" href="{{ url_for('history.index') }}">Reset</a></div>
+</form>
+
+<section class="card table-card">
+{% if entries %}
+  <div class="table-wrap"><table class="table"><thead><tr><th>Date &amp; time</th><th>Food</th><th>Activity</th><th>Quantity</th><th>Est. value</th><th>Details</th></tr></thead><tbody>
+  {% for e in entries %}
+    <tr>
+      <td data-label="Date">{{ e.when|dt }}</td>
+      <td data-label="Food"><strong>{{ e.name }}</strong>{% if e.category %}<small class="block muted">{{ e.category }}</small>{% endif %}{% if e.sample %} <span class="tag-sample">Sample</span>{% endif %}</td>
+      <td data-label="Activity"><span class="badge badge-act-{{ e.type }}">{{ labels[e.type] }}</span></td>
+      <td data-label="Quantity">{{ e.qty or '–' }}</td>
+      <td data-label="Value">{{ (e.value|money) if e.value is not none else '–' }}</td>
+      <td data-label="Details" class="small">{{ e.details }}</td>
+    </tr>
+  {% endfor %}</tbody></table></div>
+  {% if total > entries|length %}<p class="muted small pad">Showing the latest {{ entries|length }} of {{ total }} entries. Export CSV for all of them.</p>{% endif %}
+{% else %}{{ empty('', 'No history found', 'Activity appears here as you add, eat and discard food.') }}{% endif %}
+</section>
+{% endblock %}
+</file>
+
+<file path="templates/inventory.html">
+{% extends "base.html" %}
+{% from "_macros.html" import badge, thumb, sample_tag, empty, csrf %}
+{% block title %}My Inventory{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>My Inventory</h1><p class="muted">{{ items|length }} item{{ '' if items|length == 1 else 's' }}{% if filtered %} match your filters{% endif %}.</p></div>
+  <a class="btn btn-accent" href="{{ url_for('inventory.add') }}">+ Add Food Item</a>
+</div>
+
+<form method="get" class="card filter-bar" role="search">
+  <div class="form-group grow"><label for="q">Search</label><input class="input" id="q" type="search" name="q" value="{{ f.q }}" placeholder="Search by food name…"></div>
+  <div class="form-group"><label for="category">Category</label>
+    <select class="input" id="category" name="category"><option value="">All</option>{% for c in categories %}<option value="{{ c }}" {{ 'selected' if f.category == c }}>{{ c }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="location">Storage</label>
+    <select class="input" id="location" name="location"><option value="">All</option>{% for l in locations %}<option value="{{ l }}" {{ 'selected' if f.location == l }}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="status">Status</label>
+    <select class="input" id="status" name="status"><option value="">All</option>
+      {% for s, label in [('expired','Expired'),('critical','Critical (0-2 days)'),('soon','Expiring Soon (3-5)'),('upcoming','Upcoming (6-7)'),('safe','Safe (8+)')] %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ label }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="show">Show</label>
+    <select class="input" id="show" name="show">{% for v, l in [('active','Active'),('completed','Completed'),('all','All')] %}<option value="{{ v }}" {{ 'selected' if f.show == v }}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="sort">Sort by</label>
+    <select class="input" id="sort" name="sort">{% for v, l in [('expiration','Expiration date'),('purchase','Purchase date'),('name','Food name'),('category','Category')] %}<option value="{{ v }}" {{ 'selected' if f.sort == v }}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="dir">Order</label>
+    <select class="input" id="dir" name="dir"><option value="asc" {{ 'selected' if f.dir != 'desc' }}>Ascending</option><option value="desc" {{ 'selected' if f.dir == 'desc' }}>Descending</option></select></div>
+  <div class="btn-row"><button class="btn btn-primary" type="submit">Apply</button><a class="btn btn-ghost" href="{{ url_for('inventory.list_items') }}">Reset</a></div>
+</form>
+
+<section class="card table-card">
+{% if items %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Food Name</th><th>Category</th><th>Quantity</th><th>Purchased</th><th>Expires</th><th>Storage</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for i in items %}
+      {% set s = i.status %}
+      <tr class="row-{{ 'done' if i.is_completed else s.css }}">
+        <td data-label="Food"><a class="item-main" href="{{ url_for('inventory.view', item_id=i.id) }}">{{ thumb(i) }}<strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}</a></td>
+        <td data-label="Category">{{ i.category }}</td>
+        <td data-label="Quantity">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
+        <td data-label="Purchased">{{ i.purchase_date|d }}</td>
+        <td data-label="Expires">{{ i.expiration_date|d }}{% if not i.is_completed %}<small class="block days-{{ s.css }}">{{ s.days_text }}</small>{% endif %}</td>
+        <td data-label="Storage">{{ i.storage_location }}</td>
+        <td data-label="Status">{% if i.is_completed %}<span class="badge badge-done">Completed</span>{% else %}{{ badge(s) }}{% endif %}</td>
+        <td data-label="Actions" class="actions">
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.view', item_id=i.id) }}">View</a>
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.edit', item_id=i.id) }}">Edit</a>
+          <a class="btn btn-danger-ghost btn-sm" href="{{ url_for('inventory.delete', item_id=i.id) }}">Delete</a>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+{% elif filtered %}
+  {{ empty('', 'No matches', 'No food matches those filters. Try resetting them.') }}
+{% else %}
+  {% call empty('', 'Your inventory is empty', '') %}Add a grocery item to get started, or <a href="{{ url_for('inventory.add') }}">add your first one now</a>.{% endcall %}
+{% endif %}
+</section>
+{% endblock %}
+</file>
+
+<file path="templates/item_detail.html">
+{% extends "base.html" %}
+{% from "_macros.html" import badge, priority, thumb, sample_tag, csrf %}
+{% block title %}{{ item.food_name }}{% endblock %}
+{% block content %}
+{% set s = item.status %}
+<div class="page-head">
+  <div class="detail-title">{{ thumb(item) }}<div><h1>{{ item.food_name }} {{ sample_tag(item) }}</h1><p class="muted">{{ item.category }} · {{ item.storage_location }}</p></div></div>
+  <div class="btn-row">
+    <a class="btn btn-ghost" href="{{ url_for('inventory.edit', item_id=item.id) }}">Edit</a>
+    <a class="btn btn-danger-ghost" href="{{ url_for('inventory.delete', item_id=item.id) }}">Delete</a>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Details</h2>
+    <dl class="details">
+      <dt>Status</dt><dd>{% if item.is_completed %}<span class="badge badge-done">Completed</span>{% else %}{{ badge(s) }} {{ priority(s) }}{% endif %}</dd>
+      {% if not item.is_completed %}<dt>Time left</dt><dd>{{ s.days_text }}</dd>{% endif %}
+      <dt>Quantity left</dt><dd>{{ item.quantity|qty }} {{ item.unit|lower }} <small class="muted">(of {{ item.initial_quantity|qty }} bought)</small></dd>
+      <dt>Purchased</dt><dd>{{ item.purchase_date|d }}</dd>
+      <dt>Expires</dt><dd>{{ item.expiration_date|d }}</dd>
+      <dt>Estimated price</dt><dd>{{ item.estimated_price|money }} <small class="muted">({{ item.unit_price|money }} per {{ item.unit|lower|replace('kilograms','kg')|replace('pieces','piece') }})</small></dd>
+      <dt>Value remaining</dt><dd>{{ item.remaining_value|money }}</dd>
+      <dt>Notes</dt><dd>{{ item.notes or '–' }}</dd>
+    </dl>
+    {% if not item.is_completed %}<p class="callout">{{ icon('info', size='sm') }} {{ s.action }}</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>What happened to it?</h2>
+    {% if item.is_completed %}
+      <p class="muted">This item is completed (nothing left), but its history is preserved below.</p>
+    {% else %}
+      <div class="btn-stack">
+        <form method="post" action="{{ url_for('consumption.consume', item_id=item.id) }}">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('inventory.view', item_id=item.id) }}"><button class="btn btn-primary btn-block" type="submit">{{ icon('check', size='sm') }} Mark all as consumed</button></form>
+        <a class="btn btn-ghost btn-block" href="{{ url_for('consumption.partial', item_id=item.id) }}">Partially Consumed…</a>
+        <a class="btn btn-danger-ghost btn-block" href="{{ url_for('consumption.discard', item_id=item.id) }}">Mark as Discarded…</a>
+      </div>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <h2>Activity for this item</h2>
+  {% if history %}
+  <div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Activity</th><th>Quantity</th><th>Value</th><th>Details</th></tr></thead><tbody>
+    {% for a in history %}<tr><td data-label="Date">{{ a.activity_date|dt }}</td><td data-label="Activity"><span class="badge badge-act-{{ a.activity_type }}">{{ a.activity_type|replace('_',' ')|capitalize }}</span></td><td data-label="Quantity">{{ a.quantity|qty }} {{ (a.unit or '')|lower }}</td><td data-label="Value">{{ a.estimated_value|money }}</td><td data-label="Details">{{ a.reason or '' }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="muted">No activity recorded yet.</p>{% endif %}
+</section>
+{% endblock %}
+</file>
+
+<file path="templates/landing.html">
+{% extends "public_base.html" %}
+{% block title %}Track Freshness. Reduce Waste. Save More.{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-text">
+    <p class="hero-eyebrow">Household food expiry tracker</p>
+    <h1>Track Freshness.<br>Reduce Waste.<br>Save More.</h1>
+    <p>FreshTrack watches every expiration date in your kitchen, tells you what to eat first, and shows how much food and money you save by wasting less.</p>
+    <div class="hero-cta">
+      {% if current_user.is_authenticated %}
+        <a class="btn btn-primary btn-lg" href="{{ url_for('dashboard.index') }}">Go to my dashboard</a>
+      {% else %}
+        <a class="btn btn-primary btn-lg" href="{{ url_for('auth.register') }}">Create free account</a>
+        <a class="btn btn-ghost btn-lg" href="{{ url_for('auth.login') }}">I already have an account</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="hero-art" aria-hidden="true">
+    <div class="hero-art-header">
+      <span>Item</span><span>Expires</span><span>Status</span>
+    </div>
+    <div class="art-row art-row-urgent">
+      <div><strong>Fresh Milk</strong></div>
+      <div class="art-row-date">1 day left</div>
+      <div><span class="badge badge-critical">Critical</span></div>
+    </div>
+    <div class="art-row art-row-soon">
+      <div><strong>Lettuce</strong></div>
+      <div class="art-row-date">4 days left</div>
+      <div><span class="badge badge-soon">Expiring Soon</span></div>
+    </div>
+    <div class="art-row">
+      <div><strong>Rice</strong></div>
+      <div class="art-row-date">300 days left</div>
+      <div><span class="badge badge-safe">Safe</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="features">
+  <h2>What FreshTrack does</h2>
+  <div class="feature-grid">
+    <article class="feature">
+      <h3>FEFO prioritisation</h3>
+      <p>"First Expired, First Out" ranks your food by expiration date so you always know what to use next.</p>
+    </article>
+    <article class="feature">
+      <h3>Expiry alerts</h3>
+      <p>Automatic notifications for food expiring soon, today, or already expired. No manual updates.</p>
+    </article>
+    <article class="feature">
+      <h3>Full inventory</h3>
+      <p>Add, edit, search, filter and sort groceries by category, storage location and freshness.</p>
+    </article>
+    <article class="feature">
+      <h3>Waste analytics</h3>
+      <p>Charts of what you eat versus throw away, with money saved and money lost.</p>
+    </article>
+    <article class="feature">
+      <h3>Grocery insights</h3>
+      <p>Recommendations built from your own habits: avoid duplicates and over-buying.</p>
+    </article>
+    <article class="feature">
+      <h3>CSV reports</h3>
+      <p>Download inventory, consumption, waste and savings reports any time.</p>
+    </article>
+  </div>
+</section>
+
+<section class="how">
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li><strong>Add</strong> groceries with their expiration dates.</li>
+    <li><strong>Check</strong> the Consume First list each day.</li>
+    <li><strong>Record</strong> what you eat or throw away.</li>
+    <li><strong>Learn</strong> from your analytics and shop smarter.</li>
+  </ol>
+  <p class="disclaimer">Expiration dates are estimates entered by you. FreshTrack helps you plan, but always inspect food and use your judgement. A date that has not passed does not guarantee that food is safe.</p>
+</section>
+{% endblock %}
+</file>
+
+<file path="templates/public_base.html">
+{% extends "base.html" %}
+{% block body %}
+<header class="public-header">
+  <a class="brand" href="{{ url_for('main.landing') }}">
+    {{ icon('leaf', extra_class='brand-icon') }}
+    <span class="brand-name">FreshTrack</span>
+  </a>
+  <nav class="public-nav">
+    {% if current_user.is_authenticated %}
+      <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard.index') }}">Open dashboard</a>
+    {% else %}
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('auth.login') }}">Log in</a>
+      <a class="btn btn-primary btn-sm" href="{{ url_for('auth.register') }}">Get started</a>
+    {% endif %}
+  </nav>
+</header>
+<main class="public-main">
+  {% include "_flashes.html" %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="public-footer">FreshTrack &mdash; track what you have, use it before it turns.</footer>
+{% endblock %}
+</file>
+
+<file path="templates/recommendations.html">
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Grocery Recommendations{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Grocery Recommendations</h1>
+  <p class="muted">Rule-based tips built only from your own inventory and history. Nothing here is random or made up.</p></div></div>
+
+{% macro section(title, items, empty_text) %}
+<section class="card">
+  <h2>{{ title }}</h2>
+  {% if items %}<ul class="rec-list">{% for r in items %}<li class="rec rec-{{ r.level }}">{{ r.text }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">{{ empty_text }}</p>{% endif %}
+</section>
+{% endmacro %}
+
+<div class="grid-2">
+  {{ section('Before you buy: avoid duplicates', recs.duplicates, 'Your inventory is empty, so there is nothing to double-buy.') }}
+  {{ section('Use what you have first', recs.prioritize, 'Nothing is expiring within 7 days.') }}
+  {{ section('Frequently wasted categories', recs.wasted, 'No category stands out as frequently wasted (or there is not enough history yet).') }}
+  {{ section('Purchase insights', recs.overbuying, 'No category shows a pattern of buying more than you use (needs at least 3 finished items in a category).') }}
+</div>
+{{ section('Consumption suggestions', recs.suggestions, 'Record what you eat and discard to unlock personalised suggestions.') }}
+{% endblock %}
+</file>
+
+<file path="templates/reports.html">
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Reports</h1><p class="muted">Download CSV files of your real records. Open them in Excel, Numbers or Google Sheets.</p></div></div>
+<div class="grid-2">
+{% for key, (title, desc) in reports.items() %}
+  <section class="card">
+    <h2>{{ title }}</h2>
+    <p class="muted">{{ desc }}</p>
+    <form method="get" action="{{ url_for('reports.download', kind=key) }}" class="report-form">
+      <div class="form-group"><label for="cat-{{ key }}">Category</label>
+        <select class="input" id="cat-{{ key }}" name="category"><option value="">All categories</option>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
+      <div class="form-row">
+        <div class="form-group"><label for="s-{{ key }}">From</label><input class="input" type="date" id="s-{{ key }}" name="start"></div>
+        <div class="form-group"><label for="e-{{ key }}">To</label><input class="input" type="date" id="e-{{ key }}" name="end"></div>
+      </div>
+      <button class="btn btn-primary" type="submit">{{ icon('download', size='sm') }} Download CSV</button>
+    </form>
+  </section>
+{% endfor %}
+</div>
+<p class="muted small">Food History can also be exported from the <a href="{{ url_for('history.index') }}">history page</a>.</p>
+{% endblock %}
+</file>
+
+<file path="templates/settings.html">
+{% extends "base.html" %}
+{% from "_macros.html" import field, check, csrf %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1><p class="muted">Manage your profile, security and notification preferences.</p></div></div>
+<div class="grid-2">
+  <section class="card">
+    <h2>Profile</h2>
+    <p class="muted">Email address: <strong>{{ current_user.email }}</strong> <small>(cannot be changed)</small></p>
+    <form method="post" action="{{ url_for('settings.update_profile') }}" novalidate>{{ profile_form.hidden_tag() }}
+      {{ field(profile_form.full_name) }}<button class="btn btn-primary" type="submit">Save profile</button></form>
+  </section>
+
+  <section class="card">
+    <h2>Change password</h2>
+    <form method="post" action="{{ url_for('settings.change_password') }}" novalidate>{{ password_form.hidden_tag() }}
+      {{ field(password_form.current_password, autocomplete="current-password") }}
+      {{ field(password_form.new_password, hint="At least 8 characters, with a letter and a number.", autocomplete="new-password") }}
+      {{ field(password_form.confirm_password, autocomplete="new-password") }}
+      <button class="btn btn-primary" type="submit">Change password</button></form>
+  </section>
+
+  <section class="card">
+    <h2>Notification preferences</h2>
+    <form method="post" action="{{ url_for('settings.update_preferences') }}" novalidate>{{ pref_form.hidden_tag() }}
+      {{ check(pref_form.notifications_enabled) }}
+      {{ field(pref_form.alert_days, hint="Notifications are created when food is within this many days of expiring, on the day it expires, and after it expires. Statuses and the Consume First list always use the fixed rules (Critical &le;2 days, Expiring Soon 3&ndash;5, Upcoming 6&ndash;7).") }}
+      <button class="btn btn-primary" type="submit">Save preferences</button></form>
+  </section>
+
+  <section class="card">
+    <h2>Data management</h2>
+    <p class="muted">Sample data is clearly tagged "Sample" and never mixed up with your own records.</p>
+    <div class="btn-stack">
+      {% if sample_count %}
+        <a class="btn btn-ghost btn-block" href="{{ url_for('settings.remove_sample') }}">Remove sample data ({{ sample_count }} records)</a>
+      {% else %}
+        <form method="post" action="{{ url_for('settings.load_sample') }}">{{ csrf() }}<button class="btn btn-ghost btn-block" type="submit">Load sample data</button></form>
+      {% endif %}
+      <a class="btn btn-ghost btn-block" href="{{ url_for('reports.index') }}">{{ icon('file-text', size='sm') }} Download reports (CSV)</a>
+      <a class="btn btn-ghost btn-block" href="{{ url_for('history.export') }}">{{ icon('download', size='sm') }} Export full history (CSV)</a>
+      <a class="btn btn-danger-ghost btn-block" href="{{ url_for('settings.reset_data') }}">Delete all my food data&hellip;</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Session</h2>
+    <p class="muted">Signed in as {{ current_user.email }}.</p>
+    <form method="post" action="{{ url_for('auth.logout') }}">{{ csrf() }}<button class="btn btn-ghost" type="submit">Log out</button></form>
+  </section>
+</div>
+{% endblock %}
+</file>
+
+<file path="tests/test_analytics.py">
+def _scenario(user)
+⋮----
+# milk: price 10 for 2 L. eat 1 L (saved 5), discard 1 L (lost 5)
+milk = make_item(user, "Milk", days=3, qty=2, price=10, category="Dairy")
+⋮----
+# apples: 4 pieces for 8. eat all 4 after expiry (value 8 consumed, not "saved")
+apples = make_item(user, "Apples", days=-1, qty=4, price=8, category="Fruits", unit="Pieces")
+⋮----
+# bread: discard everything (worth 3)
+bread = make_item(user, "Bread", days=-2, qty=1, price=3, category="Bakery Products", unit="Pieces")
+⋮----
+def test_summary_numbers(app, user)
+⋮----
+s = an.summary(user.id, today(), today())
+⋮----
+assert s["consumed_value"] == 13.0           # 5 + 8
+assert s["money_saved"] == 5.0               # only the milk, eaten before expiry
+assert s["money_lost"] == 8.0                # 5 + 3
+⋮----
+# waste% = discarded fractions (0.5 + 1.0) / (consumed 0.5 + 1.0 + discarded 1.5)
+⋮----
+def test_same_unit_never_counted_twice(app, user)
+⋮----
+item = make_item(user, "Milk", days=3, qty=2, price=10)
+⋮----
+assert s["consumed_fraction"] + s["discarded_fraction"] == 1.0  # exactly the purchased amount
+⋮----
+def test_date_filters(app, user)
+⋮----
+item = make_item(user, "Milk", days=3, qty=4, price=8)
+old = svc.consume(item, 1)
+⋮----
+mid = svc.consume(item, 1)
+⋮----
+n = lambda p, **k: an.summary(user.id, *an.resolve_period(p, user_id=user.id, **k)[:2])["consumed_events"]
+⋮----
+assert an.resolve_period("custom", "2026-02-01", "2026-01-01")[3]  # error message
+⋮----
+def test_monthly_buckets_for_long_ranges(app, user)
+⋮----
+s = an.summary(user.id, today() - timedelta(days=364), today())
+⋮----
+s = an.summary(user.id, today() - timedelta(days=6), today())
+⋮----
+def test_analytics_page_charts_and_updates(app, auth_client, user)
+⋮----
+html = auth_client.get("/analytics").get_data(as_text=True)
+⋮----
+empty_png = auth_client.get("/charts/consumed_vs_discarded.png?period=month")
+⋮----
+html = auth_client.get("/analytics?period=week").get_data(as_text=True)
+⋮----
+sizes = {}
+⋮----
+r = auth_client.get(f"/charts/{name}.png?period=week")
+⋮----
+def test_charts_require_login_and_are_per_user(app, client, user)
+⋮----
+def test_csv_reports(app, auth_client, user)
+⋮----
+other = make_user("b@example.com", "Bob")
+⋮----
+r = auth_client.get(f"/reports/download/{kind}")
+text = r.get_data(as_text=True)
+⋮----
+fin = auth_client.get("/reports/download/financial").get_data(as_text=True)
+⋮----
+cat = auth_client.get("/reports/download/inventory?category=Dairy").get_data(as_text=True)
+⋮----
+def test_csv_formula_injection_neutralised(app, auth_client, user)
+⋮----
+text = auth_client.get("/reports/download/inventory").get_data(as_text=True)
+⋮----
+def test_history_filters_and_export(app, auth_client, user)
+⋮----
+h = auth_client.get("/history").get_data(as_text=True)
+⋮----
+only = auth_client.get("/history?type=discarded").get_data(as_text=True)
+⋮----
+cat = auth_client.get("/history?category=Dairy").get_data(as_text=True)
+table = cat.split("<tbody>")[1]
+⋮----
+future = auth_client.get("/history?start=2099-01-01").get_data(as_text=True)
+⋮----
+csv_text = auth_client.get("/history/export.csv?type=discarded").get_data(as_text=True)
+⋮----
+def test_recommendations_use_real_data(app, auth_client, user)
+⋮----
+empty = auth_client.get("/recommendations").get_data(as_text=True)
+⋮----
+v = make_item(user, f"Spinach{i}", days=-5, qty=1, price=2, category="Vegetables", unit="Packs")
+⋮----
+html = auth_client.get("/recommendations").get_data(as_text=True)
+⋮----
+def test_dashboard_stats_from_database(app, auth_client, user)
+⋮----
+done = make_item(user, "Done", days=3, qty=1, price=6)
+⋮----
+html = auth_client.get("/dashboard").get_data(as_text=True)
+⋮----
+# Match <strong>VALUE</strong>\n    <small>LABEL</small> in stat anchors
+cards = re.findall(r'<strong>([^<]+)</strong>\s*<small>([^<]+?)\s*</small>', html)
+vals = {label.strip(): value.strip() for value, label in cards}
+⋮----
+def test_sample_data_lifecycle(app, auth_client, user)
+⋮----
+items = FoodItem.query.all()
+⋮----
+active = {i.food_name: i.status.key for i in items if i.is_active}
+⋮----
+mine = make_item(user, "My Real Food", days=3)
+⋮----
+def test_settings(app, auth_client, user)
+⋮----
+r = auth_client.post("/settings/profile", data={"profile-full_name": "Alice Renamed"})
+⋮----
+r = auth_client.post("/settings/password", data={"pw-current_password": "wrong", "pw-new_password": "Another123", "pw-confirm_password": "Another123"})
+⋮----
+r = auth_client.post("/settings/password", data={"pw-current_password": "Password123", "pw-new_password": "Another123", "pw-confirm_password": "Another123"})
+⋮----
+r = auth_client.post("/settings/preferences", data={"pref-alert_days": "9"})
+⋮----
+r = auth_client.post("/settings/preferences", data={"pref-alert_days": "4"})
+</file>
+
+<file path="tests/test_fefo.py">
+def names(entries)
+⋮----
+def test_nearest_expiration_first_and_priorities(app, user)
+⋮----
+r = fefo_for_user(user.id)
+⋮----
+def test_equal_dates_sorted_alphabetically(app, user)
+⋮----
+def test_zero_quantity_and_completed_excluded(app, user)
+⋮----
+zero = make_item(user, "Empty", days=1)
+⋮----
+def test_expired_items_are_separate(app, user)
+⋮----
+def test_list_reorders_when_inventory_changes(app, auth_client, user)
+⋮----
+a = make_item(user, "A", days=5)
+⋮----
+html = auth_client.get("/consume-first").get_data(as_text=True)
+⋮----
+# consume B -> A must now be first / B gone
+b = [i for i in user.foods if i.food_name == "B"][0]
+⋮----
+def test_consume_first_page_has_working_button(app, auth_client, user)
+⋮----
+item = make_item(user, "Milk", days=1)
+⋮----
+def test_pure_function_does_not_need_db()
+⋮----
+class It:  # duck-typed item
+⋮----
+def __init__(self, n, d, q=1, c=False)
+r = build_fefo([It("b", 2), It("a", 2), It("z", -1), It("q", 1, q=0)])
+</file>
+
+<file path="app.py">
+"""FreshTrack - Smart Expiration Tracker and Food Waste Reducer (Flask application)."""
+⋮----
+csrf = CSRFProtect()
+login_manager = LoginManager()
+migrate = Migrate()
+⋮----
+@event.listens_for(Engine, "connect")
+def _sqlite_foreign_keys(dbapi_connection, _)
+⋮----
+"""Enforce foreign keys on SQLite connections."""
+⋮----
+cur = dbapi_connection.cursor()
+⋮----
+@login_manager.user_loader
+def load_user(user_id)
+⋮----
+def create_app(config: dict | None = None) -> Flask
+⋮----
+app = Flask(__name__)
+⋮----
+uri = app.config["SQLALCHEMY_DATABASE_URI"]
+⋮----
+db.create_all()  # no-op when the tables already exist; data persists in SQLite
+⋮----
+def _register_hooks(app)
+⋮----
+@app.before_request
+    def refresh_notifications()
+⋮----
+"""Auto-generate notifications/expired records whenever a user uses the app."""
+⋮----
+@app.context_processor
+    def inject_globals()
+⋮----
+unread = 0
+⋮----
+unread = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
+⋮----
+@app.after_request
+    def security_headers(resp)
+⋮----
+# The app uses no JavaScript at all, so scripts are blocked outright.
+⋮----
+def _register_filters(app)
+⋮----
+@app.template_filter("qty")
+    def qty(v)
+⋮----
+@app.template_filter("money")
+    def money(v)
+⋮----
+@app.template_filter("d")
+    def fmt_date(v)
+⋮----
+@app.template_filter("dt")
+    def fmt_dt(v)
+⋮----
+def _register_errors(app)
+⋮----
+@app.errorhandler(404)
+    def not_found(_)
+⋮----
+@app.errorhandler(403)
+    def forbidden(_)
+⋮----
+return render_template("errors/404.html"), 404  # never reveal other users' records
+⋮----
+@app.errorhandler(413)
+    def too_large(_)
+⋮----
+@app.errorhandler(500)
+    def server_error(_)
+⋮----
+def _register_jinja_globals(app)
+⋮----
+def _register_cli(app)
+⋮----
+@app.cli.command("seed-demo")
+@click.option("--email", default="demo@example.com")
+@click.option("--password", default="FreshTrack123")
+    def seed_demo(email, password)
+⋮----
+"""Create a demo account pre-loaded with clearly-flagged sample data."""
+⋮----
+user = User.query.filter_by(email=email).first()
+⋮----
+user = User(full_name="Demo User", email=email)
+⋮----
+@app.cli.command("sync-notifications")
+    def sync_notifications()
+⋮----
+"""Generate expiration notifications for every user (run from cron if desired)."""
+</file>
+
+<file path="PROGRESS.md">
+# FreshTrack UI Fix – Progress
+
+## Status: Phase A complete, waiting for go on Phase B
+
+---
+
+## Phase A findings
+
+### Setup
+- **uv**: not installed. MCP icon tool unavailable.
+- **Fallback**: use `npx better-icons get lucide:<name>` (needs Node.js — also not confirmed).
+  Since neither tool is available, the plan is: fetch SVG from lucide.dev static CDN directly
+  via PowerShell `Invoke-WebRequest`, which is confirmed working. See Phase B plan.
+- **Git**: no repository. Branch workflow will be: initialise git, then proceed.
+- **Tests**: 86 tests collected across 7 files.
+
+### Emoji / symbol inventory (templates)
+
+| File | Line | Symbol(s) |
+|---|---|---|
+| alerts.html | 22–25 | ⚠️ 🔥 ⏳ 📅 in group() call titles |
+| alerts.html | 27 | 🎉 in empty() call |
+| alerts.html | 31 | 🔔 in h2 |
+| alerts.html | 46 | 📭 in empty() call |
+| algorithms.html | 7 | ▶ in button text |
+| analytics.html | 6 | 📄 in link text |
+| analytics.html | 21–40 | 🍽️ ⚖️ 🏆 🗑️ 📉 🏷️ ❓ 💰 💸 🧾 in stat-icon spans |
+| analytics.html | 48 | 🎉 in inline text |
+| consume_first.html | 10 | ⚠️ in h2 |
+| consume_first.html | 44–45 | 🍽️ 👍 in empty() calls |
+| consume_form.html | 12 | ⚠️ in callout |
+| history.html | 6 | ⬇ in link text |
+| history.html | 9 | ↩ in strong text |
+| history.html | 36 | 🕘 in empty() call |
+| inventory.html | 55–57 | 🔍 🧺 in empty() calls |
+| item_detail.html | 27 | 💡 in callout |
+| item_detail.html | 36 | ✓ in button text |
+| landing.html | 6 | 🌱 in pill |
+| landing.html | 19–21 | 🥛 🥬 🍚 in art-card spans |
+| landing.html | 28–33 | ⏱️ 🔔 🧺 📊 🛒 📄 in feature spans |
+| public_base.html | 4 | 🌿 brand-leaf span |
+| public_base.html | 18 | 🌿 footer text |
+| recommendations.html | 17–22 | 🛒 ⏱️ 🗑️ 📈 💡 in section() call icons |
+| reports.html | 17 | ⬇ in button text |
+| settings.html | 8,15,24,32,47 | 👤 🔒 🔔 🗂️ 🚪 in h2 |
+| settings.html | 40–41 | 📄 ⬇ in link text |
+| errors/404.html | 5 | 🥬 empty-icon div |
+| errors/500.html | 5 | 🍂 empty-icon div |
+| _macros.html | — | No emoji (already cleaned) |
+| base.html | 7 | · middle dot in meta description (fine — keep) |
+
+### Emoji in Python
+| File | Symbol | Context |
+|---|---|---|
+| services/constants.py | 🍎🥬🍗🐟🥛🧃🧊🥫🍚🧂🍞🍽️ | CATEGORY_ICONS dict — drives `item.icon` property |
+| models/food.py | 🍽️ | fallback in `item.icon` property |
+
+The `item.icon` property is used in `_macros.html` `thumb()` macro — but our new `thumb()` already ignores `item.icon` and uses text initials. The property is still needed only if other templates call `item.icon` directly.
+
+### CSS symbols
+- `content: ''` — used only for pseudo-element boxes (stamp corners, notification bars). No emoji in CSS content values.
+- Middle dots `·` in template strings (HTML entities `&middot;`): fine, plain punctuation, keep.
+
+### Unicode arrows / lookalikes in templates
+| File | Line | Symbol |
+|---|---|---|
+| history.html | 9 | ↩ ("Last action") |
+| history.html | 6 | ⬇ ("Export CSV") |
+| reports.html | 17 | ⬇ ("Download CSV") |
+| settings.html | 41 | ⬇ ("Export full history") |
+| analytics.html | 6 | ✓ no — but inventory.py uses → in flash message (plain ASCII arrow →, fine) |
+| item_detail.html | 36 | ✓ ("Mark all as Consumed") |
+| algorithms.html | 7 | ▶ ("Run full benchmark") |
+| inventory.html | — | ✓ in filter, fine |
+
+### Existing SVG icons (base.html nav)
+All 9 nav icons in `base.html` are already **inline SVG**, hand-authored in the `icon()` Jinja macro:
+home, inventory, list, bell, chart, clock, tag, settings, logout, plus.
+
+**Icon set**: custom/ad-hoc paths, loosely Lucide-style (1.75px stroke, 20×20 viewBox).
+No external library. Stroke width is mixed — the logout icon uses stroke, the inventory icon uses `<rect>` fills.
+No CSS token for icon size or stroke width defined yet.
+
+### Layout issues found (Phase D preview)
+1. **Landing pill overlaps heading**: `.pill` has no `display:block` or `margin-bottom`; it renders inline before the `<h1>`.
+2. **Art-cards unstyled**: `.art-card`, `.art-critical`, `.art-soon`, `.art-safe`, `.art-row` etc. were rewritten in `style.css` for the Kitchen Ledger redesign but `landing.html` still uses the **old markup** (`<span>🥛</span><div>...<em>Critical</em>`). The new CSS expects `.hero-art-header` and `.art-row` elements.
+3. **`.stat-icon` spans**: these are `display:none` in the new `dashboard.css` — `analytics.html` still puts emoji inside them and relies on the old `stat` layout.
+4. **`.card-head` removed from many templates**: the new `section-rule` class was added to dashboard but other pages still use `card-head`.
+
+---
+
+## Phase B plan
+
+### Icon tool
+No uv, no npm confirmed. Use PowerShell `Invoke-WebRequest` to download Lucide SVGs directly
+from `https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/<name>.svg`.
+Icons are MIT-licensed. Save to `static/icons/`.
+
+### Icon set decision
+Standardise on **Lucide** (same family already used in nav). 20×20 viewBox, 1.5px stroke,
+round linecap/join. Define CSS tokens: `--icon-sm: 1rem`, `--icon-md: 1.25rem`, `--icon-lg: 1.5rem`.
+
+### Icons needed (Phase C replacement plan)
+| Use | Lucide name | Replaces |
+|---|---|---|
+| Nav: home | house | existing home SVG (keep, standardise) |
+| Nav: inventory | layers | existing rect SVG |
+| Nav: list | list | existing |
+| Nav: bell | bell | existing |
+| Nav: chart | bar-chart-2 | existing |
+| Nav: clock | clock | existing |
+| Nav: tag | tag | existing |
+| Nav: settings | settings | existing |
+| Nav: logout | log-out | existing |
+| Nav: plus | plus | existing |
+| Alerts: expired | alert-triangle | ⚠️ |
+| Alerts: critical | flame | 🔥 |
+| Alerts: soon | clock | ⏳ |
+| Alerts: upcoming | calendar | 📅 |
+| Alerts: notifications | bell | 🔔 |
+| History: export | download | ⬇ |
+| History: undo | rotate-ccw | ↩ |
+| Analytics: download | download | 📄/⬇ |
+| Benchmark: run | play | ▶ |
+| Item detail: tip | info | 💡 |
+| Consume form: warning | alert-triangle | ⚠️ |
+| Button: consumed | check | ✓ |
+| Consume first: expired | alert-triangle | ⚠️ |
+| Empty states | (delete, no replacement) | 🎉📭🕘🔍🧺🍽️👍🥬🍂 |
+| Feature cards | (delete, no replacement) | ⏱️🔔🧺📊🛒📄 |
+| Recommendations | (delete, no replacement) | 🛒⏱️🗑️📈💡 |
+| Settings h2 | (delete, no replacement) | 👤🔒🔔🗂️🚪 |
+| Landing pill | (delete, no replacement) | 🌱 |
+| Landing art-cards | (delete food emoji) | 🥛🥬🍚 |
+| Brand leaf | leaf | 🌿 |
+
+---
+
+## Status: Phase E complete — ready for review and final report
+
+## Checklist
+
+- [x] Phase A: Audit
+- [x] Phase B: Icon system setup
+- [x] Phase C: Replace all emoji/symbols — 86/86 tests pass
+- [x] Phase D: Root-cause broken layout — 86/86 tests pass
+- [x] Phase E: Repair pages — 86/86 tests pass
+- [ ] Final report
+
+## Phase D findings summary
+
+### Missing CSS rules added
+| Class | Where used | Root cause |
+|---|---|---|
+| `.item-list.compact` | dashboard.html recent-items list | Dropped in restyle |
+| `.stat strong.smaller` | analytics.html text-heavy stats | Old rule dropped in restyle |
+| `.notif.unread` | alerts.html notification items | Old box-shadow rule dropped |
+
+### Dead CSS removed
+| Selector | File | Reason |
+|---|---|---|
+| `.thumb-icon` | style.css | Emoji thumbnail spans gone |
+| `.empty-icon` | style.css | Emoji empty-state divs gone |
+| `.brand-mark` | style.css | Subtitle span removed from sidebar |
+| `.status-label` + 5 variants | style.css | Designed but never used in templates |
+| `.dash-full` | dashboard.css | No template ever used it |
+| `.stat-icon` | dashboard.css | Emoji stat spans gone |
+</file>
+
+<file path="static/css/dashboard.css">
+/* ============================================================
+   FreshTrack – Dashboard, lists, tables, analytics
+   Kitchen Ledger design language
+   ============================================================ */
+⋮----
+/* ---- Stat strip (replaces the old grid of emoji cards) ---- */
+.stat-grid {
+.stat {
+.stat:last-child { border-right: 0; }
+a.stat:hover { background: var(--paper-dark); color: inherit; }
+/* .stat-icon — removed; emoji icon spans gone from all stat templates */
+.stat strong {
+.stat small {
+.stat small em { font-style: normal; font-size: .7rem; }
+⋮----
+/* Urgency states on stat strip */
+.stat-expired strong  { color: var(--stamp); }
+.stat-soon    strong  { color: var(--orange); }
+.stat-safe    strong  { color: var(--forest); }
+.stat-money   strong  { color: var(--forest); }
+.stat-saved   strong  { color: var(--forest); }
+⋮----
+/* Smaller number variant: text-heavy values that need a smaller font */
+.stat strong.smaller {
+⋮----
+/* ---- Dashboard layout ------------------------------------- */
+/* Two primary columns, but NOT uniform — left column is wider */
+.dash-layout {
+⋮----
+/* Full-width row — .dash-full removed; not used in current dashboard markup */
+⋮----
+/* ---- Section headings within cards ----------------------- */
+.section-rule {
+.section-rule h2 { margin: 0; }
+.section-rule a {
+.section-rule a:hover { color: var(--ink); }
+⋮----
+/* ---- Item lists (ledger rows) ----------------------------- */
+.item-list, .fefo-list, .notif-list, .plain-list, .rec-list {
+.item-list li, .fefo-list li {
+.item-list li:last-child,
+⋮----
+/* Compact variant: tighter row padding for secondary lists */
+.item-list.compact li { padding: .4rem 0; }
+⋮----
+.item-main {
+.item-main strong,
+.item-main strong { font-weight: 600; font-size: .93rem; }
+.item-main small  {
+.item-main:hover strong { text-decoration: underline; text-underline-offset: 2px; }
+⋮----
+.item-side {
+⋮----
+/* FEFO numbered list */
+.fefo-list .item-main { flex: 1; }
+.rank {
+⋮----
+/* ---- Dashboard stat blocks -------------------------------- */
+.mini-stats {
+.mini-stats div {
+.mini-stats strong {
+.mini-stats small { color: var(--ink-faint); font-size: .78rem; }
+.mini-stats .good strong { color: var(--forest); }
+.mini-stats .bad  strong { color: var(--stamp); }
+⋮----
+/* ---- Quick actions ---------------------------------------- */
+.quick-actions {
+⋮----
+/* ---- Welcome / empty dashboard card ----------------------- */
+.welcome {
+.welcome h2 { font-size: 1.5rem; margin-bottom: .5rem; }
+⋮----
+/* ---- Notifications ---------------------------------------- */
+.notif-list .notif {
+.notif-list .notif:last-child { border-bottom: 0; }
+.notif p { margin: .15rem 0 .1rem; font-size: .88rem; color: var(--ink-faint); }
+⋮----
+/* Urgent notification — use the stamp device */
+.notif-expired, .notif-critical {
+.notif-expired::before,
+.notif-soon::before {
+.notif-soon { position: relative; padding-left: .75rem; }
+⋮----
+/* Unread notification: subtle background lift */
+.notif.unread { background: var(--white); border-left: 2px solid var(--stamp); padding-left: .75rem; }
+⋮----
+/* ---- Item detail ------------------------------------------ */
+.detail-title { display: flex; align-items: center; gap: 1rem; }
+.detail-title h1 { margin: 0; }
+.details {
+.details dt {
+.details dd { margin: 0; }
+⋮----
+/* ---- Recs ------------------------------------------------- */
+.plain-list li {
+.rec {
+.rec-danger   { border-color: var(--stamp);  background: var(--stamp-bg); }
+.rec-warn     { border-color: #c0651a; background: #fdf6e8; }
+.rec-info     { border-color: #5b8def; background: #f0f5ff; }
+.rec-tip      { border-color: var(--forest); background: var(--light); }
+.rec-list .rec { margin-bottom: 0; }
+⋮----
+/* ---- Tables ----------------------------------------------- */
+.table-card { padding: 1.25rem 0 0; overflow: hidden; }
+.table-card > h2 { padding: 0 1.4rem; margin-bottom: .75rem; }
+.table-wrap { overflow-x: auto; }
+⋮----
+.table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.table th {
+.table td {
+.table tbody tr:hover { background: var(--paper); }
+.table .actions { white-space: nowrap; }
+.table .actions .btn { margin: 1px 0; }
+⋮----
+/* Row status — left border only on the first cell */
+.row-expired  td:first-child { border-left: 3px solid var(--stamp); }
+.row-critical td:first-child { border-left: 3px solid var(--dark-red); }
+.row-soon     td:first-child { border-left: 3px solid var(--orange); }
+.row-upcoming td:first-child { border-left: 3px solid #d4a017; }
+.row-safe     td:first-child { border-left: 3px solid var(--forest); }
+.row-done { opacity: .6; }
+⋮----
+/* ---- Charts ----------------------------------------------- */
+.chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.chart-card { margin: 0 0 1.25rem; padding: .75rem; text-align: center; }
+.chart-card img { width: 100%; border: 1px solid var(--rule); }
+⋮----
+.definitions ul { padding-left: 1.2rem; margin: 0; }
+.definitions li { margin-bottom: .45rem; color: var(--ink-faint); }
+.definitions strong { color: var(--ink); }
+⋮----
+/* ---- Undo bar --------------------------------------------- */
+.undo-bar {
+⋮----
+/* ---- Filter bar ------------------------------------------- */
+.filter-bar {
+.filter-bar .form-group { margin: 0; min-width: 130px; }
+.filter-bar .grow { flex: 1 1 220px; }
+.filter-bar .btn-row { padding-bottom: 1px; }
+</file>
+
+<file path="templates/consume_first.html">
+{% extends "base.html" %}
+{% from "_macros.html" import badge, priority, thumb, sample_tag, empty, consume_buttons, csrf %}
+{% block title %}Consume First{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Consume First</h1>
+  <p class="muted">FEFO (First Expired, First Out): the food that expires soonest comes first. Ties are sorted alphabetically. Ordered by a min-heap priority queue: <a href="{{ url_for('algorithms.index') }}">see the Algorithm Lab</a>.</p></div></div>
+
+{% if fefo.expired %}
+<section class="card card-danger">
+  <h2>Already expired &mdash; inspect or discard</h2>
+  <p class="muted">Expiration dates are estimates. Check these carefully; if anything looks, smells or tastes off, throw it away and record it.</p>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Food</th><th>Quantity</th><th>Expired</th><th>Storage</th><th>Action</th></tr></thead><tbody>
+  {% for e in fefo.expired %}{% set i = e.item %}
+    <tr class="row-expired">
+      <td data-label="Food"><a class="item-main" href="{{ url_for('inventory.view', item_id=i.id) }}">{{ thumb(i) }}<strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}</a></td>
+      <td data-label="Quantity">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
+      <td data-label="Expired">{{ i.expiration_date|d }}<small class="block days-expired">{{ e.status.days_text }}</small></td>
+      <td data-label="Storage">{{ i.storage_location }}</td>
+      <td data-label="Action" class="actions"><a class="btn btn-danger btn-sm" href="{{ url_for('consumption.discard', item_id=i.id, next=url_for('expiration.consume_first')) }}">Discard</a>
+        <form method="post" action="{{ url_for('consumption.consume', item_id=i.id) }}" class="inline-form">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('expiration.consume_first') }}"><button class="btn btn-ghost btn-sm" type="submit">Mark consumed</button></form></td>
+    </tr>
+  {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+
+<section class="card table-card">
+  <h2>Eat these in order</h2>
+  {% if fefo.active %}
+  <div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Food</th><th>Qty left</th><th>Expires</th><th>Days</th><th>Storage</th><th>Priority</th><th>Recommended action</th><th>Mark</th></tr></thead><tbody>
+  {% for e in fefo.active %}{% set i = e.item %}
+    <tr class="row-{{ e.status.css }}">
+      <td data-label="#"><span class="rank">{{ loop.index }}</span></td>
+      <td data-label="Food"><a class="item-main" href="{{ url_for('inventory.view', item_id=i.id) }}">{{ thumb(i) }}<strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}</a></td>
+      <td data-label="Qty left">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
+      <td data-label="Expires">{{ i.expiration_date|d }}</td>
+      <td data-label="Days"><span class="days days-{{ e.status.css }}">{{ e.status.days_left }}</span></td>
+      <td data-label="Storage">{{ i.storage_location }}</td>
+      <td data-label="Priority">{{ priority(e.status) }}</td>
+      <td data-label="Action" class="small">{{ e.status.action }}</td>
+      <td data-label="Mark" class="actions">{{ consume_buttons(i, url_for('expiration.consume_first')) }}</td>
+    </tr>
+  {% endfor %}</tbody></table></div>
+  {% elif not fefo.expired %}
+    {{ empty('', 'Nothing to prioritise', 'Your inventory is empty. Add some groceries to build your FEFO list.') }}
+  {% else %}{{ empty('', 'No other food', 'Everything else has been used up.') }}{% endif %}
+</section>
+{% endblock %}
+</file>
+
+<file path="static/css/style.css">
+/* ============================================================
+   FreshTrack – Kitchen Ledger Design System
+   One concept, applied everywhere.
+   ============================================================ */
+⋮----
+/* ---- Self-hosted fonts ------------------------------------ */
+@font-face {
+@font-face {
+@font-face {
+@font-face {
+⋮----
+/* ---- Tokens ----------------------------------------------- */
+:root {
+⋮----
+/* Palette */
+⋮----
+/* Legacy aliases kept for compatibility */
+⋮----
+/* Icons (Lucide, one stroke width) */
+⋮----
+/* Layout */
+⋮----
+--radius:     3px;         /* Nearly flat — a ledger has crisp edges */
+--shadow:     none;        /* No shadows — borders carry structure */
+⋮----
+/* Type */
+⋮----
+/* ---- Reset & base ----------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+⋮----
+body {
+⋮----
+h1, h2, h3, h4 {
+h1 { font-size: 2.1rem; }
+h2 { font-size: 1.3rem; }
+h3 { font-size: 1.1rem; }
+⋮----
+/* Non-italic headings when inside nav or UI chrome */
+.nav-link, .btn, label, th { font-family: var(--font-body); font-style: normal; }
+⋮----
+a { color: var(--ink); text-decoration-color: var(--rule); text-underline-offset: 2px; }
+a:hover { color: var(--ink); text-decoration-color: var(--ink); }
+⋮----
+p { margin: 0 0 .75rem; }
+img { max-width: 100%; height: auto; }
+small, .small { font-size: .85rem; }
+.muted { color: var(--ink-faint); }
+.block { display: block; }
+.center { text-align: center; }
+.break { word-break: break-all; }
+.pad { padding: 0 1.25rem 1rem; }
+⋮----
+/* Dates, quantities — stamped label treatment */
+.qty, .date-label, time, .mono {
+⋮----
+:focus-visible {
+⋮----
+/* ---- Icon system ------------------------------------------ */
+/* All Lucide SVGs share these rules. Never set size per-page. */
+.icon {
+.icon-sm { width: var(--icon-sm);  height: var(--icon-sm);  }
+.icon-md { width: var(--icon-md);  height: var(--icon-md);  }
+.icon-lg { width: var(--icon-lg);  height: var(--icon-lg);  }
+⋮----
+/* ---- App shell -------------------------------------------- */
+.nav-toggle { position: absolute; opacity: 0; pointer-events: none; }
+⋮----
+.sidebar {
+⋮----
+.main {
+⋮----
+.topbar, .nav-overlay { display: none; }
+⋮----
+/* ---- Wordmark --------------------------------------------- */
+.brand {
+.brand-name {
+/* .brand-mark — removed; subtitle span no longer in sidebar markup */
+.brand-icon {
+⋮----
+/* ---- Sidebar nav ------------------------------------------ */
+.sidebar nav {
+⋮----
+.nav-link {
+.nav-link:hover {
+.nav-link.active {
+.nav-link.active:hover { color: var(--white); }
+⋮----
+/* Nav icon: wraps the .icon SVG */
+.nav-icon {
+.nav-icon .icon { width: 100%; height: 100%; }
+⋮----
+.nav-count {
+.nav-link.active .nav-count { background: var(--white); color: var(--stamp); }
+⋮----
+.logout-form { margin: 0; }
+.nav-button {
+⋮----
+.sidebar-add {
+.sidebar-add:hover { background: var(--ink); color: var(--white); }
+⋮----
+.sidebar-user {
+.sidebar-user div { min-width: 0; }
+.sidebar-user strong,
+.sidebar-user strong { font-size: .88rem; }
+.sidebar-user small { color: var(--ink-faint); font-size: .78rem; }
+⋮----
+.avatar {
+⋮----
+/* ---- Page layout ------------------------------------------ */
+.page-head {
+.page-head p { margin: .25rem 0 0; color: var(--ink-faint); font-size: .9rem; }
+.page-head h1 { margin-bottom: 0; }
+.section-title {
+⋮----
+/* ---- Buttons ---------------------------------------------- */
+.btn {
+.btn:active { opacity: .85; }
+⋮----
+.btn-primary   { background: var(--ink);   color: var(--white);  border-color: var(--ink);   }
+.btn-primary:hover { background: var(--ink-mid); color: var(--white); border-color: var(--ink-mid); }
+⋮----
+.btn-accent    { background: var(--stamp); color: var(--white);  border-color: var(--stamp); }
+.btn-accent:hover { background: var(--dark-red); color: var(--white); }
+⋮----
+.btn-ghost     { background: var(--white); color: var(--ink);    border-color: var(--rule); }
+.btn-ghost:hover { border-color: var(--ink); }
+⋮----
+.btn-danger       { background: var(--stamp);    color: var(--white); border-color: var(--stamp); }
+.btn-danger:hover { background: var(--dark-red); color: var(--white); }
+⋮----
+.btn-danger-ghost       { background: var(--white); color: var(--stamp); border-color: #e8b8b6; }
+.btn-danger-ghost:hover { background: var(--stamp-bg); }
+⋮----
+.btn-sm { padding: .35rem .7rem; font-size: .82rem; }
+.btn-lg { padding: .8rem 1.5rem; font-size: 1rem; }
+.btn-block { width: 100%; }
+.btn-row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.btn-stack { display: flex; flex-direction: column; gap: .5rem; }
+.inline-form { display: inline; margin: 0; }
+⋮----
+/* ---- Cards ------------------------------------------------ */
+.card {
+/* Card headings: body font, non-italic — serif italic is for page-level sections */
+.card h2 {
+.card h3 {
+.card-head {
+.card-head h2 { margin: 0; }
+.card-head a {
+.card-head a:hover { color: var(--ink); }
+⋮----
+/* Urgency: stamped corner on card — the ONE visual device */
+.card-urgent {
+.card-urgent::before {
+⋮----
+/* Legacy border-left cards — kept for compatibility, now use stamp border */
+.card-danger, .card-critical { border-color: var(--stamp); }
+.card-soon { border-color: var(--orange); }
+.card-upcoming { border-color: var(--yellow); }
+⋮----
+.grid-2 {
+.count {
+.callout {
+.callout.warn { background: #fdf6e8; border-color: #d4a017; }
+.notice {
+.confirm-card { max-width: 560px; margin: 4rem auto; }
+.confirm-card .btn-row { margin-top: 1.25rem; }
+⋮----
+/* ---- Flashes ---------------------------------------------- */
+.flashes { display: grid; gap: .5rem; margin-bottom: 1.5rem; }
+.flash {
+.flash-success { border-left-color: var(--forest); }
+.flash-error   { border-left-color: var(--stamp); background: var(--stamp-bg); }
+.flash-info    { border-left-color: var(--ink-faint); }
+.flash-warning { border-left-color: var(--orange); background: #fdf6e8; }
+⋮----
+/* .status-label system — defined but never used in templates; templates use .badge and .days */
+⋮----
+/* Badge: kept for template compatibility, restyled flat */
+.badge {
+.badge-expired, .badge-critical { color: var(--stamp);  background: var(--stamp-bg); }
+.badge-soon                     { color: var(--orange); background: #fdf6e8; }
+.badge-upcoming                 { color: #9a7000;       background: #fdf6e8; }
+.badge-safe                     { color: var(--forest); background: var(--light); }
+.badge-done                     { color: var(--ink-faint); background: var(--paper-dark); border-color: var(--rule); }
+.badge-new                      { color: var(--forest); background: var(--light); }
+.badge-act-notification         { color: var(--ink-faint); background: var(--paper-dark); border-color: var(--rule); }
+.badge-act-added                { color: var(--forest); background: var(--light); }
+.badge-act-edited               { color: #2c4a7a; background: #edf2fb; }
+.badge-act-consumed,
+.badge-act-discarded            { color: var(--stamp); background: var(--stamp-bg); }
+.badge-act-expired              { color: var(--dark-red); background: var(--stamp-bg); }
+⋮----
+/* Days countdown — mono, no color gymnastics */
+.days { font-family: var(--font-mono); font-size: .8rem; letter-spacing: .02em; }
+.days-expired, .days-critical { color: var(--stamp); font-weight: bold; }
+.days-soon     { color: var(--orange); }
+.days-upcoming { color: #9a7000; }
+.days-safe     { color: var(--forest); }
+⋮----
+/* Sample tag */
+.tag-sample {
+⋮----
+/* ---- Thumbnails ------------------------------------------- */
+.thumb {
+.thumb-initials {
+/* Legacy alias — removed with emoji cleanup */
+/* .thumb-icon was used for emoji thumbnails; replaced by .thumb-initials */
+.thumb-lg   { width: 88px; height: 88px; }
+⋮----
+/* ---- Empty states ----------------------------------------- */
+.empty {
+.empty h3 { font-family: var(--font-serif); font-style: italic; color: var(--ink-mid); margin-bottom: .4rem; }
+.empty p  { font-size: .9rem; margin: 0; }
+/* .empty-icon — removed; old emoji icon divs are gone from all templates */
+⋮----
+/* ---- Public pages ----------------------------------------- */
+.public-header {
+.public-nav { display: flex; gap: .5rem; }
+.public-main { max-width: 1200px; margin: 0 auto; padding: 1.5rem 2rem 4rem; }
+.public-footer {
+⋮----
+.auth-card {
+.auth-card h1 {
+.auth-links { text-align: center; margin: 1rem 0 0; font-size: .9rem; }
+⋮----
+/* ---- Landing page ----------------------------------------- */
+.hero {
+.hero-text { display: flex; flex-direction: column; }
+.hero-eyebrow {
+.hero h1 {
+.hero p { font-size: 1.05rem; color: var(--ink-mid); max-width: 32rem; margin-bottom: .75rem; }
+.hero-cta { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1.25rem; }
+⋮----
+/* .pill – removed; replaced by .hero-eyebrow in landing.html */
+⋮----
+/* Landing art: a ledger-style table mock instead of rounded cards */
+.hero-art {
+.hero-art-header {
+.art-row {
+.art-row:last-child { border-bottom: 0; }
+.art-row strong { font-weight: 600; display: block; }
+.art-row-date {
+.art-row div:last-child { text-align: right; }
+.art-row-urgent { background: var(--stamp-bg); }
+.art-row-soon   { background: #fdf6e8; }
+⋮----
+/* Features / how section */
+.features, .how { padding: 2.5rem 0; border-bottom: 1px solid var(--rule); }
+.features h2, .how h2 {
+⋮----
+/* Public pages: suppress link coloring inside body text */
+.public-main p a,
+⋮----
+.feature-grid {
+.feature {
+.feature:last-child { border-right: 0; }
+.feature h3 {
+⋮----
+font-style: normal;    /* override the global h3 italic */
+⋮----
+.feature p  { color: var(--ink-mid); margin: 0; font-size: .9rem; }
+⋮----
+.steps {
+.steps li {
+.steps li:last-child { border-right: 0; }
+.steps li::before {
+⋮----
+.disclaimer {
 </file>
 
 </files>

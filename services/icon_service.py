@@ -30,11 +30,12 @@ def _load(name: str) -> str:
         raise FileNotFoundError(f"Icon not found: {name}.svg")
     with open(path, encoding="utf-8") as fh:
         svg = fh.read().strip()
-    # Remove width/height attrs so CSS controls size
-    svg = re.sub(r'\s*(width|height)="[^"]*"', "", svg)
-    # Remove any hardcoded stroke color (Lucide uses currentColor already, but be safe)
+    # Remove width/height attrs so CSS controls size.
+    # Use \s+ (required leading whitespace) so we don't accidentally eat
+    # the end of "stroke-width" and leave a broken "stroke-" attribute.
+    svg = re.sub(r'\s+(?:width|height)="[^"]*"', "", svg)
+    # Ensure stroke and fill use currentColor / none
     svg = re.sub(r'\s*stroke="(?!currentColor)[^"]*"', ' stroke="currentColor"', svg)
-    # Remove any fill color other than none/currentColor
     svg = re.sub(r'\s*fill="(?!none|currentColor)[^"]*"', ' fill="none"', svg)
     _cache[name] = svg
     return svg
@@ -79,6 +80,9 @@ def render_icon(name: str, size: str = "md", extra_class: str = "",
 
     aria_attrs = 'aria-hidden="true"' if aria_hidden else f'aria-label="{aria_label}"'
 
-    # Inject class and aria attrs into the opening <svg> tag
-    svg = svg.replace("<svg ", f'<svg class="{classes}" {aria_attrs} ', 1)
+    # Inject class and aria attrs into the opening <svg> tag.
+    # Lucide SVGs start with "<svg\n" (newline after tag name), so we can't
+    # use a plain str.replace("<svg ", ...). Use re.sub with \b to match the
+    # tag name boundary regardless of what follows.
+    svg = re.sub(r'<svg\b', f'<svg class="{classes}" {aria_attrs}', svg, count=1)
     return Markup(svg)

@@ -136,7 +136,7 @@ round linecap/join. Define CSS tokens: `--icon-sm: 1rem`, `--icon-md: 1.25rem`, 
 
 ---
 
-## Status: Phase D complete — ready for Phase E
+## Status: Phase E complete — ready for review and final report
 
 ## Checklist
 
@@ -144,7 +144,7 @@ round linecap/join. Define CSS tokens: `--icon-sm: 1rem`, `--icon-md: 1.25rem`, 
 - [x] Phase B: Icon system setup
 - [x] Phase C: Replace all emoji/symbols — 86/86 tests pass
 - [x] Phase D: Root-cause broken layout — 86/86 tests pass
-- [ ] Phase E: Repair pages (landing first, then sweep)
+- [x] Phase E: Repair pages — 86/86 tests pass
 - [ ] Final report
 
 ## Phase D findings summary

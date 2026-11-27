@@ -322,11 +322,12 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
 /* ---- Undo bar --------------------------------------------- */
 .undo-bar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  padding: .75rem 1.25rem;
+  padding: .6rem 1.25rem;
+  min-height: 0;
 }
 
 /* ---- Filter bar ------------------------------------------- */
