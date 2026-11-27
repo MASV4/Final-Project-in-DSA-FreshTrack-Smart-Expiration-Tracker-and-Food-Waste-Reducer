@@ -24,7 +24,7 @@
     <h2>Notification preferences</h2>
     <form method="post" action="{{ url_for('settings.update_preferences') }}" novalidate>{{ pref_form.hidden_tag() }}
       {{ check(pref_form.notifications_enabled) }}
-      {{ field(pref_form.alert_days, hint="Notifications are created when food is within this many days of expiring, on the day it expires, and after it expires. Statuses and the Consume First list always use the fixed rules (Critical &le;2 days, Expiring Soon 3&ndash;5, Upcoming 6&ndash;7).") }}
+      {{ field(pref_form.alert_days, hint="Notifications are created when food is within this many days of expiring, on the day it expires, and after it expires. Statuses and the Consume First list always use the fixed rules (Critical ≤2 days, Expiring Soon 3–5, Upcoming 6–7).") }}
       <button class="btn btn-primary" type="submit">Save preferences</button></form>
   </section>
 

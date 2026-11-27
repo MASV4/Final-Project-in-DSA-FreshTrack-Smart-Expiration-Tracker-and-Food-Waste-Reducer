@@ -34,10 +34,10 @@
   {% endif %}
 {% endmacro %}
 
-{{ group('Expired &mdash; inspect or discard', fefo.expired, 'expired') }}
+{{ group('Expired — inspect or discard', fefo.expired, 'expired') }}
 {{ group('Critical: expires within 2 days', groups.critical, 'critical') }}
-{{ group('Expiring soon: 3&ndash;5 days', groups.soon, 'soon') }}
-{{ group('Upcoming: 6&ndash;7 days', groups.upcoming, 'upcoming') }}
+{{ group('Expiring soon: 3–5 days', groups.soon, 'soon') }}
+{{ group('Upcoming: 6–7 days', groups.upcoming, 'upcoming') }}
 {% if not fefo.expired and not groups.critical and not groups.soon and not groups.upcoming %}
   <section class="card">{{ empty('', 'No expiration concerns', 'Nothing is expired or expiring within 7 days.') }}</section>
 {% endif %}

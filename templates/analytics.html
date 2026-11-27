@@ -26,7 +26,7 @@
 <section class="stat-grid">
   <div class="stat stat-safe"><div><strong>{{ s.consumed_items }}</strong><small>Food items consumed</small></div></div>
   <div class="stat stat-total"><div><strong class="smaller">{% if s.consumed_by_unit %}{% for u, q in s.consumed_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity consumed</small></div></div>
-  <div class="stat stat-saved"><div><strong class="smaller">{{ s.consumed_by_category[0][0] if s.consumed_by_category else '&ndash;' }}</strong><small>Most consumed category</small></div></div>
+  <div class="stat stat-saved"><div><strong class="smaller">{{ s.consumed_by_category[0][0] if s.consumed_by_category else '–' }}</strong><small>Most consumed category</small></div></div>
 </section>
 
 <h2 class="section-title">Food waste</h2>
@@ -34,8 +34,8 @@
   <div class="stat stat-expired"><div><strong>{{ s.discarded_items }}</strong><small>Items discarded</small></div></div>
   <div class="stat stat-soon"><div><strong class="smaller">{% if s.discarded_by_unit %}{% for u, q in s.discarded_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity discarded</small></div></div>
   <div class="stat stat-expired"><div><strong>{{ s.waste_pct }}%</strong><small>Food waste percentage</small></div></div>
-  <div class="stat stat-soon"><div><strong class="smaller">{{ s.discarded_by_category[0][0] if s.discarded_by_category else '&ndash;' }}</strong><small>Most discarded category</small></div></div>
-  <div class="stat stat-total"><div><strong class="smaller">{{ s.discard_reasons[0][0] if s.discard_reasons else '&ndash;' }}</strong><small>Top disposal reason</small></div></div>
+  <div class="stat stat-soon"><div><strong class="smaller">{{ s.discarded_by_category[0][0] if s.discarded_by_category else '–' }}</strong><small>Most discarded category</small></div></div>
+  <div class="stat stat-total"><div><strong class="smaller">{{ s.discard_reasons[0][0] if s.discard_reasons else '–' }}</strong><small>Top disposal reason</small></div></div>
 </section>
 
 <h2 class="section-title">Money</h2>
