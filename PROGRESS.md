@@ -136,11 +136,32 @@ round linecap/join. Define CSS tokens: `--icon-sm: 1rem`, `--icon-md: 1.25rem`, 
 
 ---
 
+## Status: Phase D complete — ready for Phase E
+
 ## Checklist
 
-- [ ] Phase A: Audit (DONE — this document)
-- [ ] Phase B: Icon system setup
-- [ ] Phase C: Replace all emoji/symbols
-- [ ] Phase D: Root-cause broken layout
-- [ ] Phase E: Repair pages (landing first)
+- [x] Phase A: Audit
+- [x] Phase B: Icon system setup
+- [x] Phase C: Replace all emoji/symbols — 86/86 tests pass
+- [x] Phase D: Root-cause broken layout — 86/86 tests pass
+- [ ] Phase E: Repair pages (landing first, then sweep)
 - [ ] Final report
+
+## Phase D findings summary
+
+### Missing CSS rules added
+| Class | Where used | Root cause |
+|---|---|---|
+| `.item-list.compact` | dashboard.html recent-items list | Dropped in restyle |
+| `.stat strong.smaller` | analytics.html text-heavy stats | Old rule dropped in restyle |
+| `.notif.unread` | alerts.html notification items | Old box-shadow rule dropped |
+
+### Dead CSS removed
+| Selector | File | Reason |
+|---|---|---|
+| `.thumb-icon` | style.css | Emoji thumbnail spans gone |
+| `.empty-icon` | style.css | Emoji empty-state divs gone |
+| `.brand-mark` | style.css | Subtitle span removed from sidebar |
+| `.status-label` + 5 variants | style.css | Designed but never used in templates |
+| `.dash-full` | dashboard.css | No template ever used it |
+| `.stat-icon` | dashboard.css | Emoji stat spans gone |

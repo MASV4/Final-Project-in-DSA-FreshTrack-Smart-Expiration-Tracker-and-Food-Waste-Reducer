@@ -640,6 +640,7 @@ small, .small { font-size: .85rem; }
   color: var(--ink-mid);
   letter-spacing: .02em;
 }
+.art-row div:last-child { text-align: right; }
 .art-row-urgent { background: var(--stamp-bg); }
 .art-row-soon   { background: #fdf6e8; }
 
@@ -649,7 +650,9 @@ small, .small { font-size: .85rem; }
   font-family: var(--font-serif);
   font-size: 1.9rem;
   font-style: italic;
+  font-weight: 400;
   margin-bottom: 1.75rem;
+  letter-spacing: -.02em;
 }
 
 .feature-grid {
@@ -663,7 +666,14 @@ small, .small { font-size: .85rem; }
   border-right: 1px solid var(--rule);
 }
 .feature:last-child { border-right: 0; }
-.feature h3 { font-size: 1rem; margin-bottom: .4rem; }
+.feature h3 {
+  font-size: 1rem;
+  font-style: normal;    /* override the global h3 italic */
+  font-family: var(--font-body);
+  font-weight: 600;
+  letter-spacing: -.01em;
+  margin-bottom: .4rem;
+}
 .feature p  { color: var(--ink-mid); margin: 0; font-size: .9rem; }
 
 .steps {
