@@ -34,7 +34,7 @@ class Config:
     MAX_CONTENT_LENGTH = 4 * 1024 * 1024  # 4 MB uploads
     ALLOWED_IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
 
-    CURRENCY_SYMBOL = os.environ.get("FRESHTRACK_CURRENCY", "$")
+    CURRENCY_SYMBOL = os.environ.get("FRESHTRACK_CURRENCY", "₱")
 
     # Session / cookie hardening
     SESSION_COOKIE_HTTPONLY = True
