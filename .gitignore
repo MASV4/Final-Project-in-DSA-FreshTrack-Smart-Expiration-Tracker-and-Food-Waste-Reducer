@@ -1,10 +1,26 @@
+# Python
 .venv/
 __pycache__/
 *.pyc
+*.pyo
+
+# Flask / app runtime
 instance/
 database/*.db
 uploads/*
 !uploads/.gitkeep
 generated_charts/*
 !generated_charts/.gitkeep
+
+# Tests
 .pytest_cache/
+
+# Scratch files
+_ps_*.txt
+_pytest_out.txt
+_phase*_pytest_out.txt
+_run_*.py
+
+# OS
+.DS_Store
+Thumbs.db

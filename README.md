@@ -1,76 +1,146 @@
-# 🌿 FreshTrack – Smart Expiration Tracker and Food Waste Reducer
-*Track Freshness. Reduce Waste. Save More.*
+# FreshTrack – Smart Expiration Tracker and Food Waste Reducer
 
-Flask + SQLAlchemy + SQLite household food inventory with automatic expiration
-monitoring, a FEFO ("First Expired, First Out") priority list, consumption/discard
-tracking, Matplotlib analytics, grocery recommendations and CSV reports.
-**No JavaScript anywhere**: all interaction is server-rendered Python/Jinja2 + HTML forms + CSS
-(the mobile menu is a CSS checkbox toggle; a `Content-Security-Policy: script-src 'none'` header enforces it).
+FreshTrack is a household food inventory web application built with Flask, SQLAlchemy, and SQLite. It tracks expiration dates, tells you which food to use first, records what you consume or discard, and shows you analytics on how much food and money you save over time.
 
-## Run it
+The entire application is server-rendered with no JavaScript. All interaction happens through Python, Jinja2 templates, HTML forms, and CSS. The mobile navigation menu is a pure CSS checkbox toggle. A `Content-Security-Policy: script-src 'none'` header enforces the no-JS rule at the browser level.
+
+---
+
+## Getting started
+
+**Install dependencies:**
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/flask --app app seed-demo      # optional: demo account with sample data
-.venv/bin/python app.py                  # http://127.0.0.1:5000
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt       # Windows
+# .venv/bin/pip install -r requirements.txt         # macOS / Linux
 ```
-Demo login (after `seed-demo`): `demo@example.com` / `FreshTrack123`. Or register your own
-account and click **Load sample data** (Settings or empty dashboard). Sample records carry a
-purple **Sample** tag and can be removed without touching real data.
 
-Tests: `.venv/bin/python -m pytest -q` (86 tests).
-Optional background notifier: `python -m services.background_scheduler --interval 3600`
-(or cron `flask --app app sync-notifications`). Notifications are also generated on every page visit.
-Config via env vars: `SECRET_KEY`, `DATABASE_URL`, `FRESHTRACK_CURRENCY` (default `$`),
-`FRESHTRACK_HTTPS=1`, `FRESHTRACK_SHOW_RESET_LINK`, `FRESHTRACK_TODAY=YYYY-MM-DD` (fake "today" for demos/tests).
+**Load demo data (optional):**
+```bash
+.venv\Scripts\flask --app app seed-demo
+```
+Demo login: `demo@example.com` / `FreshTrack123`
 
-## Structure
-`app.py` factory/CLI · `config.py` · `forms.py` (Flask-WTF) · `models/` (User, FoodItem, FoodActivity, Notification) ·
-`controllers/` (blueprints) · `services/` (fefo_algorithm, expiration_monitor, consumption_service,
-analytics_service, chart_service, recommendation_engine, report_service, sample_data) ·
-`templates/` · `static/css/` · `tests/` · `database/freshtrack.db` · `uploads/` · `generated_charts/`
-(charts are rendered outside `static/` so one user's charts can't be fetched by URL).
+You can also register your own account and click **Load sample data** from the Settings page or the empty dashboard. Sample records carry a purple **sample** tag and can be removed without affecting real data.
 
-## Data structures & algorithms (CpE 411 requirement)
-Hand-written in `services/dsa/` (no heapq/bisect/sorted inside them):
-| Concept | Used for |
-|---|---|
-| Min-heap priority queue | FEFO ordering, Consume First, dashboard top-5 (`fefo_algorithm.py`) |
-| AVL tree | Name index: sort by name, duplicate warning on add, grouping in recommendations (`inventory_index.py`) |
-| Linked-list stack | "Undo last action" on the History page (`undo_service.py`) |
-| Insertion / merge / heap sort; linear / binary search | Compared in the **Algorithm Lab** page (`/algorithms`) |
+**Run the development server:**
+```bash
+.venv\Scripts\flask --app app run --debug
+```
+Open `http://127.0.0.1:5000` in your browser.
 
-Benchmark from the command line: `python benchmarks/run_benchmarks.py` (100 / 1,000 / 10,000 items; tables + graphs in `benchmarks/results/`).
-Report and presentation notes: `docs/`.
+**Run the tests:**
+```bash
+.venv\Scripts\python -m pytest -q
+```
 
-## Key rules
-| Status | Days left | FEFO priority |
+---
+
+## Configuration
+
+All settings are controlled through environment variables.
+
+| Variable | Default | Purpose |
 |---|---|---|
-| Expired | < 0 | Expired (listed separately: inspect/discard) |
-| Critical | 0–2 | Critical |
-| Expiring Soon | 3–5 | High |
-| Upcoming | 6–7 | Medium |
-| Safe | > 7 | Low |
+| `SECRET_KEY` | auto-generated | Flask session secret |
+| `DATABASE_URL` | `sqlite:///database/freshtrack.db` | Database connection string |
+| `FRESHTRACK_CURRENCY` | `₱` | Currency symbol shown in analytics |
+| `FRESHTRACK_HTTPS` | `0` | Set to `1` to enable secure cookies |
+| `FRESHTRACK_SHOW_RESET_LINK` | `1` | Show password reset link on screen (demo mode) |
+| `FRESHTRACK_TODAY` | system date | Override today's date for testing or demos |
 
-Statuses are never stored; they are recomputed from the date on every request.
-FEFO sorts by expiration date, then name (case-insensitive); completed / zero-quantity items are excluded.
-Dashboard "Expiring Soon" = 0–7 days; "Safe" = >7 days.
+---
 
-**Analytics definitions** (also shown in-app): each consume/discard is one activity row that reduces
-stock once (no double counting). `item_fraction` = qty ÷ purchased qty (unit-independent).
-Waste % = discarded fractions ÷ (consumed + discarded fractions). Value = (price ÷ purchased qty) × qty.
-Money saved = consumed on/before expiry; money lost = discarded. "Estimated price" = total paid for the purchased quantity.
-Expired-but-unrecorded food is not counted as waste until you record it.
+## Project structure
+
+```
+app.py              Application factory and CLI commands
+config.py           Configuration class
+forms.py            Flask-WTF form definitions
+models/             SQLAlchemy models (User, FoodItem, FoodActivity, Notification)
+controllers/        Flask blueprints (one per feature area)
+services/           Business logic and algorithms
+templates/          Jinja2 HTML templates
+static/             CSS, fonts, icons, and images
+tests/              Pytest test suite
+database/           SQLite database file
+uploads/            User-uploaded food images
+generated_charts/   Matplotlib chart PNGs (rendered server-side, outside static/)
+docs/               Technical report and presentation notes
+benchmarks/         Benchmark scripts and results
+```
+
+---
+
+## Data structures and algorithms
+
+All data structures are implemented from scratch in `services/dsa/` without using Python's built-in `heapq`, `bisect`, or `sorted` on the data structures themselves.
+
+| Structure | Where it is used |
+|---|---|
+| Min-heap priority queue | FEFO ordering, Consume First list, dashboard top-5 (`fefo_algorithm.py`) |
+| AVL tree | Name index for sorting, duplicate detection on add, grouping in recommendations (`inventory_index.py`) |
+| Linked-list stack | Undo last action on the History page (`undo_service.py`) |
+| Insertion sort, merge sort, heap sort, linear search, binary search | Compared in the Algorithm Lab page at `/algorithms` |
+
+To run the benchmarks from the command line:
+```bash
+.venv\Scripts\python benchmarks/run_benchmarks.py
+```
+Results (tables and graphs) are saved to `benchmarks/results/`.
+
+---
+
+## FEFO priority rules
+
+Expiration statuses are computed on every request from the current date. Nothing is stored in the database.
+
+| Status | Days remaining | FEFO priority |
+|---|---|---|
+| Expired | Less than 0 | Listed separately for inspection or disposal |
+| Critical | 0 to 2 days | Critical |
+| Expiring Soon | 3 to 5 days | High |
+| Upcoming | 6 to 7 days | Medium |
+| Safe | More than 7 days | Low |
+
+FEFO sorts by expiration date, then alphabetically by name. Completed items and items with zero quantity are excluded.
+
+---
+
+## Analytics
+
+Each consume or discard action is recorded once and reduces the inventory quantity once, so the same unit of food is never counted twice.
+
+- **Item fraction**: quantity handled divided by quantity originally purchased. This makes kilograms, liters, and pieces comparable.
+- **Waste percentage**: discarded item fractions divided by the sum of consumed and discarded item fractions, multiplied by 100.
+- **Estimated value**: (price divided by purchased quantity) multiplied by the quantity of this action.
+- **Money saved**: value of food consumed on or before its expiration date.
+- **Money lost**: value of food discarded.
+
+Food that has expired but has not been recorded as discarded is not counted as waste until you record it.
+
+---
 
 ## Security
-Werkzeug password hashing, Flask-Login sessions (HttpOnly, SameSite), CSRF on every POST, per-user query
-scoping (other users' records return 404), image uploads re-named + extension-checked + served only to
-the owner, safe `next` redirects, CSV formula-injection guard, security headers, FKs enforced on SQLite.
 
-## Known limitations (honest list)
-* **Password reset sends no e-mail** (no mail server). In demo mode the one-hour, single-use link is shown on screen; disable with `FRESHTRACK_SHOW_RESET_LINK=0` once mail is wired up (this also means the page can reveal whether an e-mail is registered while enabled).
-* No login rate-limiting; no pagination on the inventory table (history view caps at 300 rows, CSV has all).
-* Schema is created with `db.create_all()`; Flask-Migrate is wired in but no migration scripts are generated (run `flask db init/migrate` if you evolve the schema).
-* "Local calendar date" is the server's date, not each browser's time zone.
-* Trend charts use daily buckets for ranges ≤ ~2 months and monthly buckets beyond that (rather than always monthly).
-* Expiration dates are user estimates; FreshTrack never claims food is safe.
-* Java modules: none were needed.
+- Passwords hashed with Werkzeug's `pbkdf2:sha256`
+- Flask-Login session management with HttpOnly and SameSite cookie flags
+- CSRF token on every POST form via Flask-WTF
+- All database queries scoped per user (other users' records return 404)
+- Uploaded images are renamed, extension-checked, and served only to their owner
+- Safe `next` redirect validation
+- CSV export includes formula-injection protection
+- Foreign keys enforced on SQLite connections
+- Security response headers on every request
+
+---
+
+## Known limitations
+
+- Password reset does not send email. In demo mode, the one-time link is shown on screen. Set `FRESHTRACK_SHOW_RESET_LINK=0` once a mail server is configured. While enabled, the reset page can confirm whether an email address is registered.
+- No login rate limiting.
+- The inventory table has no server-side pagination. The history view caps at 300 rows; the CSV export includes all rows.
+- Flask-Migrate is wired in but no migration scripts are included. Run `flask db init` and `flask db migrate` if you change the schema.
+- Dates are based on the server's local date, not the user's browser time zone.
+- Trend charts use daily buckets for ranges up to roughly two months and monthly buckets beyond that.
+- Expiration dates are estimates entered by the user. FreshTrack helps with planning but never guarantees food safety.
