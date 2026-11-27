@@ -136,10 +136,11 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
 .item-main small { display: block; }
 .item-main strong { display: inline; font-weight: 600; font-size: .93rem; }
 .item-main small  {
-  font-family: var(--font-mono);
-  font-size: .75rem;
-  color: var(--ink-faint);
-  letter-spacing: .02em;
+  display: block;
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  font-size: .82rem;
+  color: var(--ink-mid);
   margin-top: .1rem;
 }
 .item-main:hover strong { text-decoration: underline; text-underline-offset: 2px; }
@@ -219,7 +220,7 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
   border-bottom: 1px solid var(--rule);
 }
 .notif-list .notif:last-child { border-bottom: 0; }
-.notif p { margin: .15rem 0 .1rem; font-size: .88rem; color: var(--ink-faint); }
+.notif p { margin: .15rem 0 .1rem; font-size: .88rem; color: var(--ink-mid); }
 
 /* Colored left bar per urgency type */
 .notif { padding-left: .85rem; }
@@ -252,17 +253,22 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
   border-bottom: 1px solid var(--rule);
 }
 .rec {
-  padding: .75rem 1rem;
-  margin-bottom: .6rem;
-  border: 1px solid var(--rule);
-  background: var(--paper-dark);
+  padding: .65rem .9rem .65rem 1.1rem;
+  margin-bottom: .5rem;
+  border-left: 3px solid var(--rule);
+  border-top: 1px solid var(--rule);
+  border-right: 0;
+  border-bottom: 0;
+  background: var(--paper);
   font-size: .9rem;
 }
-.rec-danger   { border-color: var(--stamp);  background: var(--stamp-bg); }
-.rec-warn     { border-color: #c0651a; background: #fdf6e8; }
-.rec-info     { border-color: #5b8def; background: #f0f5ff; }
-.rec-tip      { border-color: var(--forest); background: var(--light); }
-.rec-list .rec { margin-bottom: 0; }
+.rec-danger  { border-left-color: var(--stamp); background: var(--stamp-bg); }
+.rec-warn    { border-left-color: var(--orange); background: var(--paper-dark); }
+.rec-info    { border-left-color: var(--rule); background: var(--paper-dark); }
+.rec-tip     { border-left-color: var(--forest); background: var(--light); }
+.rec-list .rec { margin-bottom: 0; border-top: 0; }
+.rec-list { border: 1px solid var(--rule); }
+.rec-list li + li .rec { border-top: 1px solid var(--rule); }
 
 /* ---- Tables ----------------------------------------------- */
 .table-card { padding: 1.25rem 0 0; overflow: hidden; }
@@ -307,7 +313,7 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
 .chart-card--wide { grid-column: 1 / -1; max-width: 704px; margin: 0 auto; width: 100%; }
 
 .definitions ul { padding-left: 1.2rem; margin: 0; }
-.definitions li { margin-bottom: .45rem; color: var(--ink-faint); }
+.definitions li { margin-bottom: .45rem; color: var(--ink-mid); }
 .definitions strong { color: var(--ink); }
 
 /* ---- Undo bar --------------------------------------------- */

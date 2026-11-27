@@ -75,7 +75,7 @@
   /* Type */
   --font-serif: 'Newsreader', 'Georgia', 'Times New Roman', serif;
   --font-body:  'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono:  'Courier New', 'Courier', monospace;
+  --font-mono:  ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
 }
 
 /* ---- Reset & base ----------------------------------------- */
@@ -328,7 +328,7 @@ small, .small { font-size: .85rem; }
   padding-bottom: 1.25rem;
   border-bottom: 1px solid var(--rule);
 }
-.page-head p { margin: .25rem 0 0; color: var(--ink-faint); font-size: .9rem; }
+.page-head p { margin: .25rem 0 0; color: var(--ink-mid); font-size: .9rem; }
 .page-head h1 { margin-bottom: 0; }
 .section-title {
   margin: 2rem 0 .75rem;
