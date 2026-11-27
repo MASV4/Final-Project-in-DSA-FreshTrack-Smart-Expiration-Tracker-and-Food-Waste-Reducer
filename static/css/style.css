@@ -615,7 +615,7 @@ small, .small { font-size: .85rem; }
   background: var(--paper-dark);
   border-bottom: 1px solid var(--rule);
   display: grid;
-  grid-template-columns: 1fr 7rem 5.5rem;
+  grid-template-columns: 1fr 7rem 7rem;
   padding: .5rem .9rem;
   font-size: .72rem;
   font-family: var(--font-mono);
@@ -625,7 +625,7 @@ small, .small { font-size: .85rem; }
 }
 .art-row {
   display: grid;
-  grid-template-columns: 1fr 7rem 5.5rem;
+  grid-template-columns: 1fr 7rem 7rem;
   padding: .7rem .9rem;
   border-bottom: 1px solid var(--rule);
   font-size: .9rem;
@@ -653,6 +653,13 @@ small, .small { font-size: .85rem; }
   font-weight: 400;
   margin-bottom: 1.75rem;
   letter-spacing: -.02em;
+}
+
+/* Public pages: suppress link coloring inside body text */
+.public-main p a,
+.public-main li a {
+  color: inherit;
+  text-decoration-color: var(--rule);
 }
 
 .feature-grid {
