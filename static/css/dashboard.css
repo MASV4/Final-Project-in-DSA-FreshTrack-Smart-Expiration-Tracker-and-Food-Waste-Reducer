@@ -21,7 +21,7 @@
 }
 .stat:last-child { border-right: 0; }
 a.stat:hover { background: var(--paper-dark); color: inherit; }
-.stat-icon { display: none; }  /* No emoji */
+/* .stat-icon — removed; emoji icon spans gone from all stat templates */
 .stat strong {
   display: block;
   font-family: var(--font-serif);
@@ -48,6 +48,17 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
 .stat-money   strong  { color: var(--forest); }
 .stat-saved   strong  { color: var(--forest); }
 
+/* Smaller number variant: text-heavy values that need a smaller font */
+.stat strong.smaller {
+  font-size: 1.1rem;
+  font-style: normal;
+  font-family: var(--font-body);
+  font-weight: 600;
+  letter-spacing: -.01em;
+  line-height: 1.2;
+  margin-bottom: .25rem;
+}
+
 /* ---- Dashboard layout ------------------------------------- */
 /* Two primary columns, but NOT uniform — left column is wider */
 .dash-layout {
@@ -57,8 +68,7 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
   align-items: start;
 }
 
-/* Full-width row that spans both columns */
-.dash-full { grid-column: 1 / -1; }
+/* Full-width row — .dash-full removed; not used in current dashboard markup */
 
 /* ---- Section headings within cards ----------------------- */
 .section-rule {
@@ -96,6 +106,9 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
 }
 .item-list li:last-child,
 .fefo-list li:last-child { border-bottom: 0; }
+
+/* Compact variant: tighter row padding for secondary lists */
+.item-list.compact li { padding: .4rem 0; }
 
 .item-main {
   display: flex;
@@ -220,6 +233,9 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
   background: var(--orange);
 }
 .notif-soon { position: relative; padding-left: .75rem; }
+
+/* Unread notification: subtle background lift */
+.notif.unread { background: var(--white); border-left: 2px solid var(--stamp); padding-left: .75rem; }
 
 /* ---- Item detail ------------------------------------------ */
 .detail-title { display: flex; align-items: center; gap: 1rem; }
