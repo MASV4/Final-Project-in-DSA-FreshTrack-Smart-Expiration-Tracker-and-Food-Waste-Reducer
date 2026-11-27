@@ -361,6 +361,7 @@ small, .small { font-size: .85rem; }
   flex-shrink: 0;
   transition: background .1s, color .1s;
 }
+.page-head .btn { white-space: nowrap; flex-shrink: 0; }
 .btn:active { opacity: .85; }
 
 .btn-primary   { background: var(--ink);   color: var(--white);  border-color: var(--ink);   }
@@ -516,7 +517,7 @@ small, .small { font-size: .85rem; }
 .badge-upcoming                 { color: #9a7000;       background: #fdf6e8; }
 .badge-safe                     { color: var(--forest); background: var(--light); }
 .badge-done                     { color: var(--ink-faint); background: var(--paper-dark); border-color: var(--rule); }
-.badge-new                      { color: var(--forest); background: var(--light); }
+.badge-new                      { color: var(--ink-mid); background: var(--paper); border-color: var(--rule); }
 .badge-act-notification         { color: var(--ink-faint); background: var(--paper-dark); border-color: var(--rule); }
 .badge-act-added                { color: var(--forest); background: var(--light); }
 .badge-act-edited               { color: #2c4a7a; background: #edf2fb; }
@@ -534,6 +535,7 @@ small, .small { font-size: .85rem; }
 
 /* Sample tag */
 .tag-sample {
+  display: inline;
   background: var(--paper-dark);
   color: var(--ink-faint);
   font-family: var(--font-mono);
@@ -662,6 +664,7 @@ small, .small { font-size: .85rem; }
   color: var(--ink-faint);
   text-transform: uppercase;
 }
+.hero-art-header span:last-child { text-align: center; }
 .art-row {
   display: grid;
   grid-template-columns: 1fr 7rem 7rem;
@@ -679,7 +682,7 @@ small, .small { font-size: .85rem; }
   color: var(--ink-mid);
   letter-spacing: .02em;
 }
-.art-row div:last-child { text-align: right; }
+.art-row div:last-child { text-align: center; }
 .art-row-urgent { background: var(--stamp-bg); }
 .art-row-soon   { background: #fdf6e8; }
 
@@ -704,14 +707,14 @@ small, .small { font-size: .85rem; }
 .feature-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 0;
+  gap: 1px;
+  background: var(--rule);
   border: 1px solid var(--rule);
 }
 .feature {
   padding: 1.5rem;
-  border-right: 1px solid var(--rule);
+  background: var(--paper);
 }
-.feature:last-child { border-right: 0; }
 .feature h3 {
   font-size: 1rem;
   font-style: normal;    /* override the global h3 italic */

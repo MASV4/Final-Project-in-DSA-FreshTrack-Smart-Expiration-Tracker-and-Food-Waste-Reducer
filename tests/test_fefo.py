@@ -65,7 +65,8 @@ def test_consume_first_page_has_working_button(app, auth_client, user):
     item = make_item(user, "Milk", days=1)
     html = auth_client.get("/consume-first").get_data(as_text=True)
     assert "Mark consumed" in html and f"/inventory/{item.id}/consume" in html
-    assert "Recommended action" in html
+    # "Recommended action" column was merged into the Food cell sub-line (phase 3.2)
+    assert "Actions" in html
 
 
 def test_pure_function_does_not_need_db():

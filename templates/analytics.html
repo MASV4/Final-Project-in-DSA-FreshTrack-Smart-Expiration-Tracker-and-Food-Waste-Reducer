@@ -23,14 +23,14 @@
 <p class="muted small">Pick "Custom range" and fill both dates to use your own range.</p>
 
 <h2 class="section-title">Consumption</h2>
-<section class="stat-grid">
+<section class="stat-grid stat-grid--fit">
   <div class="stat stat-safe"><div><strong>{{ s.consumed_items }}</strong><small>Food items consumed</small></div></div>
   <div class="stat stat-total"><div><strong class="smaller">{% if s.consumed_by_unit %}{% for u, q in s.consumed_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity consumed</small></div></div>
   <div class="stat stat-saved"><div><strong class="smaller">{{ s.consumed_by_category[0][0] if s.consumed_by_category else '–' }}</strong><small>Most consumed category</small></div></div>
 </section>
 
 <h2 class="section-title">Food waste</h2>
-<section class="stat-grid">
+<section class="stat-grid stat-grid--fit">
   <div class="stat stat-expired"><div><strong>{{ s.discarded_items }}</strong><small>Items discarded</small></div></div>
   <div class="stat stat-soon"><div><strong class="smaller">{% if s.discarded_by_unit %}{% for u, q in s.discarded_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity discarded</small></div></div>
   <div class="stat stat-expired"><div><strong>{{ s.waste_pct }}%</strong><small>Food waste percentage</small></div></div>
@@ -39,11 +39,11 @@
 </section>
 
 <h2 class="section-title">Money</h2>
-<section class="stat-grid">
+<section class="stat-grid stat-grid--fit">
   <div class="stat stat-money"><div><strong>{{ s.money_saved|money }}</strong><small>Estimated money saved</small></div></div>
   <div class="stat stat-expired"><div><strong>{{ s.money_lost|money }}</strong><small>Estimated money lost</small></div></div>
   <div class="stat stat-safe"><div><strong>{{ s.consumed_value|money }}</strong><small>Value of food consumed</small></div></div>
-  <div class="stat stat-soon"><div><strong>{{ s.discarded_value|money }}</strong><small>Value of food discarded</small></div></div>
+  <div class="stat stat-expired"><div><strong>{{ s.discarded_value|money }}</strong><small>Value of food discarded</small></div></div>
 </section>
 
 {% if s.discard_reasons or s.consumed_by_category %}
@@ -58,7 +58,11 @@
 <h2 class="section-title">Charts</h2>
 <div class="chart-grid">
   {% for c in charts %}
+  {% if loop.last and loop.index is odd %}
+  <figure class="card chart-card chart-card--wide">
+  {% else %}
   <figure class="card chart-card">
+  {% endif %}
     <img src="{{ url_for('analytics.chart', name=c, **query) }}" alt="{{ titles[c] }}" width="704" height="440">
   </figure>
   {% endfor %}

@@ -92,7 +92,7 @@
     {# Expiring soon #}
     <div class="card{% if expiring %} card-urgent{% endif %}">
       <div class="section-rule">
-        <h2>Expiring soon</h2>
+        <h2>Needs attention</h2>
         <a href="{{ url_for('expiration.alerts') }}">All alerts</a>
       </div>
       {% if expiring %}
