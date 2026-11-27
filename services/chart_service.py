@@ -5,7 +5,7 @@ from pathlib import Path
 
 from matplotlib.figure import Figure
 
-GREEN, SAGE, RED, YELLOW, ORANGE, CHAR = ("#2E7D32", "#A5C9A5", "#E05252", "#F4C95D",
+GREEN, SAGE, RED, YELLOW, ORANGE, CHAR = ("#3a6b3a", "#A5C9A5", "#c8352d", "#F4C95D",
                                           "#F2994A", "#26332A")
 
 CHARTS = ("consumed_vs_discarded", "waste_by_category", "consumption_trend",
@@ -20,7 +20,7 @@ TITLES = {
 
 
 def _fig():
-    fig = Figure(figsize=(6.4, 4.0), dpi=110)
+    fig = Figure(figsize=(5.6, 3.6), dpi=110)
     fig.patch.set_facecolor("white")
     return fig
 
@@ -29,7 +29,7 @@ def _style(ax, title):
     ax.set_title(title, fontsize=12, fontweight="bold", color=CHAR, pad=12)
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
-    ax.tick_params(colors=CHAR, labelsize=8)
+    ax.tick_params(colors=CHAR, labelsize=9)
     ax.grid(axis="y", alpha=0.25)
     ax.set_axisbelow(True)
 
@@ -67,6 +67,10 @@ def _waste_by_category(fig, s, currency):
     _style(ax, TITLES["waste_by_category"])
     ax.grid(axis="x", alpha=0.25); ax.grid(axis="y", visible=False)
     ax.set_xlabel("Discarded (item-equivalents)", fontsize=9, color=CHAR)
+    if data:
+        max_val = max(v for _, v in data)
+        if max_val > 0:
+            ax.set_xlim(0, max_val * 1.18)
     for i, (_, v) in enumerate(data):
         ax.text(v, i, f" {v:.2f}", va="center", fontsize=8, color=CHAR)
     fig.subplots_adjust(left=0.25)
