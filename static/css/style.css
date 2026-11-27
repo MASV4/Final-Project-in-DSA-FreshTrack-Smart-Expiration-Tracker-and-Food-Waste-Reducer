@@ -61,6 +61,12 @@
   --dark-red:   #9e1f1a;
   --white:      #ffffff;
 
+  /* Icons (Lucide, one stroke width) */
+  --icon-sm:          1rem;
+  --icon-md:          1.15rem;
+  --icon-lg:          1.4rem;
+  --icon-stroke:      1.5;
+
   /* Layout */
   --sidebar-w:  260px;
   --radius:     3px;         /* Nearly flat — a ledger has crisp edges */
@@ -127,6 +133,21 @@ small, .small { font-size: .85rem; }
   outline-offset: 2px;
 }
 
+/* ---- Icon system ------------------------------------------ */
+/* All Lucide SVGs share these rules. Never set size per-page. */
+.icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  stroke-width: var(--icon-stroke);
+  stroke: currentColor;
+  fill: none;
+  line-height: 1;
+}
+.icon-sm { width: var(--icon-sm);  height: var(--icon-sm);  }
+.icon-md { width: var(--icon-md);  height: var(--icon-md);  }
+.icon-lg { width: var(--icon-lg);  height: var(--icon-lg);  }
+
 /* ---- App shell -------------------------------------------- */
 .nav-toggle { position: absolute; opacity: 0; pointer-events: none; }
 
@@ -179,6 +200,12 @@ small, .small { font-size: .85rem; }
   align-self: flex-end;
   margin-bottom: .15rem;
 }
+.brand-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: none;
+  color: var(--ink);
+}
 
 /* ---- Sidebar nav ------------------------------------------ */
 .sidebar nav {
@@ -214,15 +241,15 @@ small, .small { font-size: .85rem; }
 }
 .nav-link.active:hover { color: var(--white); }
 
-/* Nav icon: inline SVG wrapper */
+/* Nav icon: wraps the .icon SVG */
 .nav-icon {
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 1.15rem;
+  height: 1.15rem;
   flex: none;
   display: grid;
   place-items: center;
 }
-.nav-icon svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.75; }
+.nav-icon .icon { width: 100%; height: 100%; }
 
 .nav-count {
   margin-left: auto;
@@ -524,6 +551,18 @@ small, .small { font-size: .85rem; }
   background: var(--paper-dark);
   border: 1px solid var(--rule);
 }
+.thumb-initials {
+  display: inline-grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  font-weight: normal;
+  letter-spacing: .03em;
+  color: var(--ink-faint);
+  background: var(--paper-dark);
+  border: 1px solid var(--rule);
+}
+/* Legacy alias kept in case any template still uses thumb-icon */
 .thumb-icon { display: inline-grid; place-items: center; font-size: 1.2rem; }
 .thumb-lg   { width: 88px; height: 88px; }
 
@@ -577,38 +616,41 @@ small, .small { font-size: .85rem; }
   padding: 3rem 0 3.5rem;
   border-bottom: 1px solid var(--rule);
 }
+.hero-text { display: flex; flex-direction: column; }
+.hero-eyebrow {
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  letter-spacing: .08em;
+  color: var(--ink-faint);
+  margin: 0 0 .9rem;
+  text-transform: uppercase;
+}
 .hero h1 {
   font-size: 3.5rem;
   letter-spacing: -0.04em;
   margin: 0 0 1rem;
   line-height: 1.08;
 }
-.hero p { font-size: 1.05rem; color: var(--ink-mid); max-width: 32rem; }
-.hero-cta { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1.75rem; }
+.hero p { font-size: 1.05rem; color: var(--ink-mid); max-width: 32rem; margin-bottom: .75rem; }
+.hero-cta { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1.25rem; }
 
-.pill {
-  background: var(--paper-dark);
-  color: var(--ink-mid);
-  font-weight: 600;
-  padding: .3rem .8rem;
-  border: 1px solid var(--rule);
-  font-size: .88rem;
-  font-family: var(--font-body);
-}
+/* .pill – removed; replaced by .hero-eyebrow in landing.html */
 
 /* Landing art: a ledger-style table mock instead of rounded cards */
 .hero-art {
   border: 1px solid var(--rule);
   background: var(--white);
   overflow: hidden;
+  align-self: start;
+  margin-top: .5rem;
 }
 .hero-art-header {
   background: var(--paper-dark);
   border-bottom: 1px solid var(--rule);
   display: grid;
-  grid-template-columns: 1fr 7rem 5rem;
+  grid-template-columns: 1fr 7rem 5.5rem;
   padding: .5rem .9rem;
-  font-size: .75rem;
+  font-size: .72rem;
   font-family: var(--font-mono);
   letter-spacing: .05em;
   color: var(--ink-faint);
@@ -616,15 +658,21 @@ small, .small { font-size: .85rem; }
 }
 .art-row {
   display: grid;
-  grid-template-columns: 1fr 7rem 5rem;
-  padding: .65rem .9rem;
+  grid-template-columns: 1fr 7rem 5.5rem;
+  padding: .7rem .9rem;
   border-bottom: 1px solid var(--rule);
-  font-size: .88rem;
+  font-size: .9rem;
   align-items: center;
+  gap: .5rem;
 }
 .art-row:last-child { border-bottom: 0; }
-.art-row strong { font-weight: 600; }
-.art-row small { font-family: var(--font-mono); font-size: .75rem; color: var(--ink-mid); }
+.art-row strong { font-weight: 600; display: block; }
+.art-row-date {
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  color: var(--ink-mid);
+  letter-spacing: .02em;
+}
 .art-row-urgent { background: var(--stamp-bg); }
 .art-row-soon   { background: #fdf6e8; }
 

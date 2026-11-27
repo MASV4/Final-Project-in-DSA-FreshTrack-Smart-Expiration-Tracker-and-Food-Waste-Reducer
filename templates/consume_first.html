@@ -7,7 +7,7 @@
 
 {% if fefo.expired %}
 <section class="card card-danger">
-  <h2>⚠️ Already expired: inspect or discard</h2>
+  <h2>Already expired &mdash; inspect or discard</h2>
   <p class="muted">Expiration dates are estimates. Check these carefully; if anything looks, smells or tastes off, throw it away and record it.</p>
   <div class="table-wrap"><table class="table"><thead><tr><th>Food</th><th>Quantity</th><th>Expired</th><th>Storage</th><th>Action</th></tr></thead><tbody>
   {% for e in fefo.expired %}{% set i = e.item %}
@@ -41,7 +41,7 @@
     </tr>
   {% endfor %}</tbody></table></div>
   {% elif not fefo.expired %}
-    {{ empty('🍽️', 'Nothing to prioritise', 'Your inventory is empty. Add some groceries to build your FEFO list.') }}
-  {% else %}{{ empty('👍', 'No other food', 'Everything else has been used up.') }}{% endif %}
+    {{ empty('', 'Nothing to prioritise', 'Your inventory is empty. Add some groceries to build your FEFO list.') }}
+  {% else %}{{ empty('', 'No other food', 'Everything else has been used up.') }}{% endif %}
 </section>
 {% endblock %}

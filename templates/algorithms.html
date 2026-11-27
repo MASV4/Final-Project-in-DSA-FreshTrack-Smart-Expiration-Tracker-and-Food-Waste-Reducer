@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head"><div><h1>Algorithm Lab</h1>
   <p class="muted">Which data structures FreshTrack uses, why, and how the alternatives compare on the same data.</p></div>
-  <form method="post" action="{{ url_for('algorithms.run') }}">{{ csrf() }}<button class="btn btn-primary" type="submit">▶ Run full benchmark (100 / 1,000 / 10,000)</button></form></div>
+  <form method="post" action="{{ url_for('algorithms.run') }}">{{ csrf() }}<button class="btn btn-primary" type="submit">{{ icon('play', size='sm') }} Run full benchmark (100 / 1,000 / 10,000)</button></form></div>
 
 <section class="card">
   <h2>Where each DSA concept is used</h2>

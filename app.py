@@ -57,6 +57,7 @@ def create_app(config: dict | None = None) -> Flask:
     _register_filters(app)
     _register_errors(app)
     _register_cli(app)
+    _register_jinja_globals(app)
 
     with app.app_context():
         db.create_all()  # no-op when the tables already exist; data persists in SQLite
@@ -131,6 +132,11 @@ def _register_errors(app):
     def server_error(_):
         db.session.rollback()
         return render_template("errors/500.html"), 500
+
+
+def _register_jinja_globals(app):
+    from services.icon_service import render_icon
+    app.jinja_env.globals["icon"] = render_icon
 
 
 def _register_cli(app):

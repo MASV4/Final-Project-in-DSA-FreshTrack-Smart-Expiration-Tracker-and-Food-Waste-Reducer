@@ -24,7 +24,7 @@
       <dt>Value remaining</dt><dd>{{ item.remaining_value|money }}</dd>
       <dt>Notes</dt><dd>{{ item.notes or '–' }}</dd>
     </dl>
-    {% if not item.is_completed %}<p class="callout">💡 {{ s.action }}</p>{% endif %}
+    {% if not item.is_completed %}<p class="callout">{{ icon('info', size='sm') }} {{ s.action }}</p>{% endif %}
   </section>
 
   <section class="card">
@@ -33,7 +33,7 @@
       <p class="muted">This item is completed (nothing left), but its history is preserved below.</p>
     {% else %}
       <div class="btn-stack">
-        <form method="post" action="{{ url_for('consumption.consume', item_id=item.id) }}">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('inventory.view', item_id=item.id) }}"><button class="btn btn-primary btn-block" type="submit">✓ Mark all as Consumed</button></form>
+        <form method="post" action="{{ url_for('consumption.consume', item_id=item.id) }}">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('inventory.view', item_id=item.id) }}"><button class="btn btn-primary btn-block" type="submit">{{ icon('check', size='sm') }} Mark all as consumed</button></form>
         <a class="btn btn-ghost btn-block" href="{{ url_for('consumption.partial', item_id=item.id) }}">Partially Consumed…</a>
         <a class="btn btn-danger-ghost btn-block" href="{{ url_for('consumption.discard', item_id=item.id) }}">Mark as Discarded…</a>
       </div>

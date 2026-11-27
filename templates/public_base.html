@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block body %}
 <header class="public-header">
-  <a class="brand" href="{{ url_for('main.landing') }}"><span class="brand-leaf">🌿</span> FreshTrack</a>
+  <a class="brand" href="{{ url_for('main.landing') }}">
+    {{ icon('leaf', extra_class='brand-icon') }}
+    <span class="brand-name">FreshTrack</span>
+  </a>
   <nav class="public-nav">
     {% if current_user.is_authenticated %}
       <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard.index') }}">Open dashboard</a>
@@ -15,5 +18,5 @@
   {% include "_flashes.html" %}
   {% block content %}{% endblock %}
 </main>
-<footer class="public-footer">🌿 FreshTrack – Track Freshness. Reduce Waste. Save More.</footer>
+<footer class="public-footer">FreshTrack &mdash; track what you have, use it before it turns.</footer>
 {% endblock %}

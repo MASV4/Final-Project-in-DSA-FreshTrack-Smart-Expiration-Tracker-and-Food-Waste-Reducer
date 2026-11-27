@@ -14,7 +14,7 @@
         <div class="form-group"><label for="s-{{ key }}">From</label><input class="input" type="date" id="s-{{ key }}" name="start"></div>
         <div class="form-group"><label for="e-{{ key }}">To</label><input class="input" type="date" id="e-{{ key }}" name="end"></div>
       </div>
-      <button class="btn btn-primary" type="submit">⬇ Download CSV</button>
+      <button class="btn btn-primary" type="submit">{{ icon('download', size='sm') }} Download CSV</button>
     </form>
   </section>
 {% endfor %}

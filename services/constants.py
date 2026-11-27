@@ -1,9 +1,12 @@
 """Shared option lists used by forms, services and templates."""
 
+# CATEGORY_ICONS previously held emoji; replaced with text initials in the
+# thumb() macro. Kept as a dict mapping category → 2-char abbreviation for
+# any future use (e.g. aria labels).
 CATEGORY_ICONS = {
-    "Fruits": "🍎", "Vegetables": "🥬", "Meat": "🍗", "Seafood": "🐟",
-    "Dairy": "🥛", "Beverages": "🧃", "Frozen Foods": "🧊", "Canned Goods": "🥫",
-    "Grains and Rice": "🍚", "Condiments": "🧂", "Bakery Products": "🍞", "Other": "🍽️",
+    "Fruits": "FR", "Vegetables": "VG", "Meat": "MT", "Seafood": "SF",
+    "Dairy": "DY", "Beverages": "BV", "Frozen Foods": "FZ", "Canned Goods": "CN",
+    "Grains and Rice": "GR", "Condiments": "CD", "Bakery Products": "BK", "Other": "OT",
 }
 CATEGORIES = list(CATEGORY_ICONS)
 

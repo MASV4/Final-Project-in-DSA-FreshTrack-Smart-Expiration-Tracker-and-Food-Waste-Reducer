@@ -1,9 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Food Analytics{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Food Analytics</h1>
-  <p class="muted">{{ label }}{% if category %} · {{ category }}{% endif %}: {{ s.start|d }} – {{ s.end|d }}</p></div>
-  <a class="btn btn-ghost" href="{{ url_for('reports.index') }}">📄 Download reports</a></div>
+<div class="page-head">
+  <div>
+    <h1>Food Analytics</h1>
+    <p class="muted">{{ label }}{% if category %} &middot; {{ category }}{% endif %}: {{ s.start|d }} &ndash; {{ s.end|d }}</p>
+  </div>
+  <a class="btn btn-ghost" href="{{ url_for('reports.index') }}">
+    {{ icon('download', size='sm') }} Download reports
+  </a>
+</div>
 
 <form method="get" class="card filter-bar">
   <div class="form-group"><label for="period">Period</label>
@@ -14,30 +20,30 @@
     <select class="input" id="category" name="category"><option value="">All</option>{% for c in categories %}<option value="{{ c }}" {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}</select></div>
   <div class="btn-row"><button class="btn btn-primary" type="submit">Apply</button><a class="btn btn-ghost" href="{{ url_for('analytics.index') }}">Reset</a></div>
 </form>
-<p class="muted small">Pick “Custom range” and fill both dates to use your own range.</p>
+<p class="muted small">Pick "Custom range" and fill both dates to use your own range.</p>
 
 <h2 class="section-title">Consumption</h2>
 <section class="stat-grid">
-  <div class="stat stat-safe"><span class="stat-icon">🍽️</span><div><strong>{{ s.consumed_items }}</strong><small>Food items consumed</small></div></div>
-  <div class="stat stat-total"><span class="stat-icon">⚖️</span><div><strong class="smaller">{% if s.consumed_by_unit %}{% for u, q in s.consumed_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity consumed</small></div></div>
-  <div class="stat stat-saved"><span class="stat-icon">🏆</span><div><strong class="smaller">{{ s.consumed_by_category[0][0] if s.consumed_by_category else '–' }}</strong><small>Most consumed category</small></div></div>
+  <div class="stat stat-safe"><div><strong>{{ s.consumed_items }}</strong><small>Food items consumed</small></div></div>
+  <div class="stat stat-total"><div><strong class="smaller">{% if s.consumed_by_unit %}{% for u, q in s.consumed_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity consumed</small></div></div>
+  <div class="stat stat-saved"><div><strong class="smaller">{{ s.consumed_by_category[0][0] if s.consumed_by_category else '&ndash;' }}</strong><small>Most consumed category</small></div></div>
 </section>
 
 <h2 class="section-title">Food waste</h2>
 <section class="stat-grid">
-  <div class="stat stat-expired"><span class="stat-icon">🗑️</span><div><strong>{{ s.discarded_items }}</strong><small>Items discarded</small></div></div>
-  <div class="stat stat-soon"><span class="stat-icon">⚖️</span><div><strong class="smaller">{% if s.discarded_by_unit %}{% for u, q in s.discarded_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity discarded</small></div></div>
-  <div class="stat stat-expired"><span class="stat-icon">📉</span><div><strong>{{ s.waste_pct }}%</strong><small>Food waste percentage</small></div></div>
-  <div class="stat stat-soon"><span class="stat-icon">🏷️</span><div><strong class="smaller">{{ s.discarded_by_category[0][0] if s.discarded_by_category else '–' }}</strong><small>Most discarded category</small></div></div>
-  <div class="stat stat-total"><span class="stat-icon">❓</span><div><strong class="smaller">{{ s.discard_reasons[0][0] if s.discard_reasons else '–' }}</strong><small>Top disposal reason</small></div></div>
+  <div class="stat stat-expired"><div><strong>{{ s.discarded_items }}</strong><small>Items discarded</small></div></div>
+  <div class="stat stat-soon"><div><strong class="smaller">{% if s.discarded_by_unit %}{% for u, q in s.discarded_by_unit.items() %}{{ q|qty }} {{ u|lower }}{{ ', ' if not loop.last }}{% endfor %}{% else %}0{% endif %}</strong><small>Total quantity discarded</small></div></div>
+  <div class="stat stat-expired"><div><strong>{{ s.waste_pct }}%</strong><small>Food waste percentage</small></div></div>
+  <div class="stat stat-soon"><div><strong class="smaller">{{ s.discarded_by_category[0][0] if s.discarded_by_category else '&ndash;' }}</strong><small>Most discarded category</small></div></div>
+  <div class="stat stat-total"><div><strong class="smaller">{{ s.discard_reasons[0][0] if s.discard_reasons else '&ndash;' }}</strong><small>Top disposal reason</small></div></div>
 </section>
 
 <h2 class="section-title">Money</h2>
 <section class="stat-grid">
-  <div class="stat stat-money"><span class="stat-icon">💰</span><div><strong>{{ s.money_saved|money }}</strong><small>Estimated money saved</small></div></div>
-  <div class="stat stat-expired"><span class="stat-icon">💸</span><div><strong>{{ s.money_lost|money }}</strong><small>Estimated money lost</small></div></div>
-  <div class="stat stat-safe"><span class="stat-icon">🧾</span><div><strong>{{ s.consumed_value|money }}</strong><small>Value of food consumed</small></div></div>
-  <div class="stat stat-soon"><span class="stat-icon">🧾</span><div><strong>{{ s.discarded_value|money }}</strong><small>Value of food discarded</small></div></div>
+  <div class="stat stat-money"><div><strong>{{ s.money_saved|money }}</strong><small>Estimated money saved</small></div></div>
+  <div class="stat stat-expired"><div><strong>{{ s.money_lost|money }}</strong><small>Estimated money lost</small></div></div>
+  <div class="stat stat-safe"><div><strong>{{ s.consumed_value|money }}</strong><small>Value of food consumed</small></div></div>
+  <div class="stat stat-soon"><div><strong>{{ s.discarded_value|money }}</strong><small>Value of food discarded</small></div></div>
 </section>
 
 {% if s.discard_reasons or s.consumed_by_category %}
@@ -45,7 +51,7 @@
   <section class="card"><h2>Most consumed categories</h2>
     {% if s.consumed_by_category %}<ol class="plain-list">{% for c, n in s.consumed_by_category[:5] %}<li><span>{{ c }}</span><strong>{{ n }}</strong></li>{% endfor %}</ol>{% else %}<p class="muted">None yet.</p>{% endif %}</section>
   <section class="card"><h2>Common disposal reasons</h2>
-    {% if s.discard_reasons %}<ol class="plain-list">{% for r, n in s.discard_reasons %}<li><span>{{ r }}</span><strong>{{ n }}</strong></li>{% endfor %}</ol>{% else %}<p class="muted">Nothing discarded in this period 🎉</p>{% endif %}</section>
+    {% if s.discard_reasons %}<ol class="plain-list">{% for r, n in s.discard_reasons %}<li><span>{{ r }}</span><strong>{{ n }}</strong></li>{% endfor %}</ol>{% else %}<p class="muted">Nothing discarded in this period.</p>{% endif %}</section>
 </div>
 {% endif %}
 
@@ -62,9 +68,9 @@
   <h2>How these numbers are calculated</h2>
   <ul>
     <li><strong>Every consume or discard is recorded once</strong> and reduces the inventory quantity once, so the same food unit is never counted twice.</li>
-    <li><strong>Item-equivalents</strong> (used in the charts): quantity handled ÷ quantity originally purchased. 1.0 means one whole purchased item, which lets kilograms, litres and pieces be compared fairly.</li>
-    <li><strong>Food waste %</strong> = discarded item-equivalents ÷ (consumed + discarded item-equivalents) × 100. Food that expired but has not been recorded as discarded is not counted until you record it.</li>
-    <li><strong>Value of an action</strong> = (estimated price ÷ purchased quantity) × quantity.</li>
+    <li><strong>Item-equivalents</strong> (used in the charts): quantity handled &divide; quantity originally purchased. 1.0 means one whole purchased item, which lets kilograms, litres and pieces be compared fairly.</li>
+    <li><strong>Food waste %</strong> = discarded item-equivalents &divide; (consumed + discarded item-equivalents) &times; 100. Food that expired but has not been recorded as discarded is not counted until you record it.</li>
+    <li><strong>Value of an action</strong> = (estimated price &divide; purchased quantity) &times; quantity.</li>
     <li><strong>Money saved</strong> = value of food consumed on or before its expiration date. <strong>Money lost</strong> = value of food discarded. Both are estimates based on the prices you entered.</li>
     <li>Trend charts group by day for ranges up to about two months, otherwise by month.</li>
   </ul>

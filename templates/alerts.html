@@ -2,8 +2,12 @@
 {% from "_macros.html" import badge, priority, thumb, sample_tag, empty, csrf %}
 {% block title %}Expiration Alerts{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Expiration Alerts</h1>
-  <p class="muted">Statuses update automatically from today's date. Notifications are generated whenever you use the app.</p></div></div>
+<div class="page-head">
+  <div>
+    <h1>Expiration Alerts</h1>
+    <p class="muted">Statuses update automatically from today's date. Notifications are generated whenever you use the app.</p>
+  </div>
+</div>
 
 {% macro group(title, entries, css) %}
   {% if entries %}
@@ -11,38 +15,69 @@
     <h2>{{ title }} <span class="count">{{ entries|length }}</span></h2>
     <ul class="item-list">
       {% for e in entries %}
-      <li><a class="item-main" href="{{ url_for('inventory.view', item_id=e.item.id) }}">{{ thumb(e.item) }}<div><strong>{{ e.item.food_name }}</strong> {{ sample_tag(e.item) }}<small>{{ e.item.expiration_date|d }} · {{ e.item.quantity|qty }} {{ e.item.unit|lower }} · {{ e.item.storage_location }}</small></div></a>
-        <div class="item-side"><span class="days days-{{ e.status.css }}">{{ e.status.days_text }}</span>{{ badge(e.status) }}</div></li>
+      <li>
+        <a class="item-main" href="{{ url_for('inventory.view', item_id=e.item.id) }}">
+          {{ thumb(e.item) }}
+          <div>
+            <strong>{{ e.item.food_name }}</strong> {{ sample_tag(e.item) }}
+            <small>{{ e.item.expiration_date|d }} &middot; {{ e.item.quantity|qty }} {{ e.item.unit|lower }} &middot; {{ e.item.storage_location }}</small>
+          </div>
+        </a>
+        <div class="item-side">
+          <span class="days days-{{ e.status.css }}">{{ e.status.days_text }}</span>
+          {{ badge(e.status) }}
+        </div>
+      </li>
       {% endfor %}
     </ul>
   </section>
   {% endif %}
 {% endmacro %}
 
-{{ group('⚠️ Expired (inspect or discard)', fefo.expired, 'expired') }}
-{{ group('🔥 Critical: expires within 2 days', groups.critical, 'critical') }}
-{{ group('⏳ Expiring soon: 3–5 days', groups.soon, 'soon') }}
-{{ group('📅 Upcoming: 6–7 days', groups.upcoming, 'upcoming') }}
+{{ group('Expired &mdash; inspect or discard', fefo.expired, 'expired') }}
+{{ group('Critical: expires within 2 days', groups.critical, 'critical') }}
+{{ group('Expiring soon: 3&ndash;5 days', groups.soon, 'soon') }}
+{{ group('Upcoming: 6&ndash;7 days', groups.upcoming, 'upcoming') }}
 {% if not fefo.expired and not groups.critical and not groups.soon and not groups.upcoming %}
-  <section class="card">{{ empty('🎉', 'No expiration concerns', 'Nothing is expired or expiring within 7 days.') }}</section>
+  <section class="card">{{ empty('', 'No expiration concerns', 'Nothing is expired or expiring within 7 days.') }}</section>
 {% endif %}
 
 <section class="card" id="notifications">
-  <div class="card-head"><h2>🔔 Notification Center {% if unread_count %}<span class="count">{{ unread_count }} unread</span>{% endif %}</h2>
+  <div class="card-head">
+    <h2>Notification Centre
+      {% if unread_count %}<span class="count">{{ unread_count }} unread</span>{% endif %}
+    </h2>
     <div class="btn-row">
-      <a class="btn btn-ghost btn-sm" href="{{ url_for('expiration.alerts', filter='all' if only_unread else 'unread') }}">{{ 'Show all' if only_unread else 'Show unread only' }}</a>
-      {% if unread_count %}<form method="post" action="{{ url_for('notifications.mark_all_read') }}" class="inline-form">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Mark all as read</button></form>{% endif %}
-    </div></div>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('expiration.alerts', filter='all' if only_unread else 'unread') }}">
+        {{ 'Show all' if only_unread else 'Show unread only' }}
+      </a>
+      {% if unread_count %}
+        <form method="post" action="{{ url_for('notifications.mark_all_read') }}" class="inline-form">
+          {{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Mark all as read</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
   {% if notifs %}
   <ul class="notif-list">
     {% for n in notifs %}
     <li class="notif notif-{{ n.css }} {{ '' if n.is_read else 'unread' }}">
-      <div><strong>{{ n.title }}: {{ n.food_name }}</strong> {% if not n.is_read %}<span class="badge badge-new">Unread</span>{% else %}<span class="badge badge-done">Read</span>{% endif %}
-        <p>{{ n.message }}</p><small class="muted">{{ n.created_at|dt }}</small></div>
-      {% if not n.is_read %}<form method="post" action="{{ url_for('notifications.mark_read', notif_id=n.id) }}">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Mark as read</button></form>{% endif %}
+      <div>
+        <strong>{{ n.title }}: {{ n.food_name }}</strong>
+        {% if not n.is_read %}<span class="badge badge-new">Unread</span>{% else %}<span class="badge badge-done">Read</span>{% endif %}
+        <p>{{ n.message }}</p>
+        <small class="muted">{{ n.created_at|dt }}</small>
+      </div>
+      {% if not n.is_read %}
+        <form method="post" action="{{ url_for('notifications.mark_read', notif_id=n.id) }}">
+          {{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Mark as read</button>
+        </form>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
-  {% else %}{{ empty('📭', 'No notifications', 'You will be notified when food is within ' ~ current_user.alert_days ~ ' day(s) of expiring, expires today, or has expired.') }}{% endif %}
+  {% else %}
+    {{ empty('', 'No notifications', 'You will be notified when food is within ' ~ current_user.alert_days ~ ' day(s) of expiring, expires today, or has expired.') }}
+  {% endif %}
 </section>
 {% endblock %}

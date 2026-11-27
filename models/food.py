@@ -62,8 +62,9 @@ class FoodItem(db.Model):
 
     @property
     def icon(self) -> str:
+        """Two-letter abbreviation for this category (used as text thumbnail fallback)."""
         from services.constants import CATEGORY_ICONS
-        return CATEGORY_ICONS.get(self.category, "🍽️")
+        return CATEGORY_ICONS.get(self.category, "OT")
 
     def __repr__(self):
         return f"<FoodItem {self.food_name} x{self.quantity}>"

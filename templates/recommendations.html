@@ -5,19 +5,19 @@
 <div class="page-head"><div><h1>Grocery Recommendations</h1>
   <p class="muted">Rule-based tips built only from your own inventory and history. Nothing here is random or made up.</p></div></div>
 
-{% macro section(title, icon, items, empty_text) %}
+{% macro section(title, items, empty_text) %}
 <section class="card">
-  <h2>{{ icon }} {{ title }}</h2>
+  <h2>{{ title }}</h2>
   {% if items %}<ul class="rec-list">{% for r in items %}<li class="rec rec-{{ r.level }}">{{ r.text }}</li>{% endfor %}</ul>
   {% else %}<p class="muted">{{ empty_text }}</p>{% endif %}
 </section>
 {% endmacro %}
 
 <div class="grid-2">
-  {{ section('Before you buy: avoid duplicates', '🛒', recs.duplicates, 'Your inventory is empty, so there is nothing to double-buy.') }}
-  {{ section('Use what you have first', '⏱️', recs.prioritize, 'Nothing is expiring within 7 days. Nice!') }}
-  {{ section('Frequently wasted categories', '🗑️', recs.wasted, 'No category stands out as frequently wasted (or there is not enough history yet).') }}
-  {{ section('Purchase insights', '📈', recs.overbuying, 'No category shows a pattern of buying more than you use (needs at least 3 finished items in a category).') }}
+  {{ section('Before you buy: avoid duplicates', recs.duplicates, 'Your inventory is empty, so there is nothing to double-buy.') }}
+  {{ section('Use what you have first', recs.prioritize, 'Nothing is expiring within 7 days.') }}
+  {{ section('Frequently wasted categories', recs.wasted, 'No category stands out as frequently wasted (or there is not enough history yet).') }}
+  {{ section('Purchase insights', recs.overbuying, 'No category shows a pattern of buying more than you use (needs at least 3 finished items in a category).') }}
 </div>
-{{ section('Consumption suggestions', '💡', recs.suggestions, 'Record what you eat and discard to unlock personalised suggestions.') }}
+{{ section('Consumption suggestions', recs.suggestions, 'Record what you eat and discard to unlock personalised suggestions.') }}
 {% endblock %}

@@ -9,7 +9,7 @@
 <form method="post" class="card form-card narrow" novalidate>
   {{ form.hidden_tag() }}
   {% if request.args.get('next') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}
-  {% if mode == 'partial' and status.is_expired %}<p class="callout warn">⚠️ This item is past its date. Inspect it carefully; consider discarding it instead.</p>{% endif %}
+  {% if mode == 'partial' and status.is_expired %}<p class="callout warn">{{ icon('circle-x', size='sm') }} This item is past its date. Inspect it carefully; consider discarding it instead.</p>{% endif %}
   {{ field(form.quantity, hint="Maximum: " ~ (item.quantity|qty) ~ " " ~ (item.unit|lower)) }}
   {% if mode == 'discard' %}{{ field(form.reason) }}
     <p class="hint">Estimated loss uses {{ item.unit_price|money }} per unit.</p>{% endif %}

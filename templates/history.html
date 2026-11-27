@@ -3,10 +3,10 @@
 {% block title %}Food History{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Food History</h1><p class="muted">Everything that happened to your food: added, edited, consumed, discarded, expired, plus past notifications.</p></div>
-  <a class="btn btn-ghost" href="{{ url_for('history.export', **export_query) }}">⬇ Export CSV</a></div>
+  <a class="btn btn-ghost" href="{{ url_for('history.export', **export_query) }}">{{ icon('download', size='sm') }} Export CSV</a></div>
 
 {% if last %}
-<div class="card undo-bar"><div><strong>↩ Last action:</strong> {{ last.activity_type|replace('_',' ')|capitalize }} {{ last.quantity|qty }} {{ (last.unit or '')|lower }} of {{ last.food_name_snapshot }} <small class="muted">({{ last.activity_date|dt }})</small></div>
+<div class="card undo-bar"><div><strong>{{ icon('rotate-ccw', size='sm') }} Last action:</strong> {{ last.activity_type|replace('_',' ')|capitalize }} {{ last.quantity|qty }} {{ (last.unit or '')|lower }} of {{ last.food_name_snapshot }} <small class="muted">({{ last.activity_date|dt }})</small></div>
 <form method="post" action="{{ url_for('history.undo') }}">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Undo last action</button></form></div>
 {% endif %}
 <form method="get" class="card filter-bar">
@@ -33,6 +33,6 @@
     </tr>
   {% endfor %}</tbody></table></div>
   {% if total > entries|length %}<p class="muted small pad">Showing the latest {{ entries|length }} of {{ total }} entries. Export CSV for all of them.</p>{% endif %}
-{% else %}{{ empty('🕘', 'No history found', 'Activity appears here as you add, eat and discard food.') }}{% endif %}
+{% else %}{{ empty('', 'No history found', 'Activity appears here as you add, eat and discard food.') }}{% endif %}
 </section>
 {% endblock %}

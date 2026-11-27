@@ -52,9 +52,9 @@
   </table>
   </div>
 {% elif filtered %}
-  {{ empty('🔍', 'No matches', 'No food matches those filters. Try resetting them.') }}
+  {{ empty('', 'No matches', 'No food matches those filters. Try resetting them.') }}
 {% else %}
-  {% call empty('🧺', 'Your inventory is empty', '') %}Add a grocery item to get started, or <a href="{{ url_for('inventory.add') }}">add your first one now</a>.{% endcall %}
+  {% call empty('', 'Your inventory is empty', '') %}Add a grocery item to get started, or <a href="{{ url_for('inventory.add') }}">add your first one now</a>.{% endcall %}
 {% endif %}
 </section>
 {% endblock %}

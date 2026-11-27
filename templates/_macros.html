@@ -1,18 +1,19 @@
 {# ============================================================
    FreshTrack – Template macros
    Kitchen Ledger design language
+   icon() is registered as a Jinja global via app.py → icon_service.py
    ============================================================ #}
 
 {% macro csrf() -%}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 {%- endmacro %}
 
-{# Flat mono badge (kept for compatibility) #}
+{# Flat mono badge #}
 {% macro badge(status) -%}
   <span class="badge badge-{{ status.css }}">{{ status.label }}</span>
 {%- endmacro %}
 
-{# Priority / days label — mono text with dot #}
+{# Priority / days label #}
 {% macro priority(status) -%}
   <span class="badge badge-{{ status.css }}">{{ status.priority }}</span>
 {%- endmacro %}
@@ -22,7 +23,7 @@
   {% if item.is_sample %}<span class="tag-sample" title="Demo record">sample</span>{% endif %}
 {%- endmacro %}
 
-{# Thumbnail: photo or plain initial box — no emoji #}
+{# Thumbnail: photo or two-letter text initial box — no emoji #}
 {% macro thumb(item) -%}
   {% if item.image_filename %}
     <img class="thumb"
@@ -30,10 +31,7 @@
          alt="{{ item.food_name }}"
          loading="lazy">
   {% else %}
-    <span class="thumb thumb-icon" aria-hidden="true"
-          style="font-family:var(--font-mono);font-size:.85rem;color:var(--ink-faint);">
-      {{ item.food_name[:2]|upper }}
-    </span>
+    <span class="thumb thumb-initials" aria-hidden="true">{{ item.food_name[:2]|upper }}</span>
   {% endif %}
 {%- endmacro %}
 
@@ -56,7 +54,7 @@
   </div>
 {% endmacro %}
 
-{# Empty state — dashed border box, no icon #}
+{# Empty state — dashed border box, no decorative icon #}
 {% macro empty(icon_unused, title, text) %}
   <div class="empty">
     <h3>{{ title }}</h3>

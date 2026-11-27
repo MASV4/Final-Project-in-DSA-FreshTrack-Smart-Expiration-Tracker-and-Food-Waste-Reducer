@@ -64,7 +64,7 @@ def test_list_reorders_when_inventory_changes(app, auth_client, user):
 def test_consume_first_page_has_working_button(app, auth_client, user):
     item = make_item(user, "Milk", days=1)
     html = auth_client.get("/consume-first").get_data(as_text=True)
-    assert "Mark as Consumed" in html and f"/inventory/{item.id}/consume" in html
+    assert "Mark consumed" in html and f"/inventory/{item.id}/consume" in html
     assert "Recommended action" in html
 
 

@@ -164,11 +164,12 @@ def test_dashboard_stats_from_database(app, auth_client, user):
     svc.consume(done)
     html = auth_client.get("/dashboard").get_data(as_text=True)
     import re
-    cards = re.findall(r'<a class="stat[^>]*>.*?<strong>([^<]+)</strong><small>([^<]+?) ?(?:<em>|</small>)', html, re.S)
-    vals = {label.strip(): value for value, label in cards}
-    assert vals["Total Food Items"] == "4" and vals["Expired Items"] == "1"
-    assert vals["Safe to Consume"] == "1"
-    assert vals["Estimated Money Saved"] == "$6.00"
+    # Match <strong>VALUE</strong>\n    <small>LABEL</small> in stat anchors
+    cards = re.findall(r'<strong>([^<]+)</strong>\s*<small>([^<]+?)\s*</small>', html)
+    vals = {label.strip(): value.strip() for value, label in cards}
+    assert vals["Items tracked"] == "4" and vals["Past expiry date"] == "1"
+    assert vals["Plenty of time left"] == "1"
+    assert vals["Estimated savings"] == "$6.00"
 
 
 def test_sample_data_lifecycle(app, auth_client, user):
