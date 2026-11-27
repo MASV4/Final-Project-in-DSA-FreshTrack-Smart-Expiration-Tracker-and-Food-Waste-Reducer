@@ -1,0 +1,76 @@
+{# ============================================================
+   FreshTrack – Template macros
+   Kitchen Ledger design language
+   ============================================================ #}
+
+{% macro csrf() -%}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+
+{# Flat mono badge (kept for compatibility) #}
+{% macro badge(status) -%}
+  <span class="badge badge-{{ status.css }}">{{ status.label }}</span>
+{%- endmacro %}
+
+{# Priority / days label — mono text with dot #}
+{% macro priority(status) -%}
+  <span class="badge badge-{{ status.css }}">{{ status.priority }}</span>
+{%- endmacro %}
+
+{# Sample data marker #}
+{% macro sample_tag(item) -%}
+  {% if item.is_sample %}<span class="tag-sample" title="Demo record">sample</span>{% endif %}
+{%- endmacro %}
+
+{# Thumbnail: photo or plain initial box — no emoji #}
+{% macro thumb(item) -%}
+  {% if item.image_filename %}
+    <img class="thumb"
+         src="{{ url_for('inventory.uploaded_file', filename=item.image_filename) }}"
+         alt="{{ item.food_name }}"
+         loading="lazy">
+  {% else %}
+    <span class="thumb thumb-icon" aria-hidden="true"
+          style="font-family:var(--font-mono);font-size:.85rem;color:var(--ink-faint);">
+      {{ item.food_name[:2]|upper }}
+    </span>
+  {% endif %}
+{%- endmacro %}
+
+{# Form field wrapper #}
+{% macro field(f, hint=None, extra_class='') %}
+  <div class="form-group {{ extra_class }}{% if f.errors %} has-error{% endif %}">
+    {{ f.label }}
+    {{ f(class="input", **kwargs) }}
+    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+    {% for e in f.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+  </div>
+{% endmacro %}
+
+{# Checkbox field #}
+{% macro check(f, hint=None) %}
+  <div class="form-group form-check{% if f.errors %} has-error{% endif %}">
+    <label class="check-label">{{ f() }} <span>{{ f.label.text }}</span></label>
+    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+    {% for e in f.errors %}<p class="field-error" role="alert">{{ e }}</p>{% endfor %}
+  </div>
+{% endmacro %}
+
+{# Empty state — dashed border box, no icon #}
+{% macro empty(icon_unused, title, text) %}
+  <div class="empty">
+    <h3>{{ title }}</h3>
+    <p>{{ caller() if caller else text }}</p>
+  </div>
+{% endmacro %}
+
+{# Consume / partial / discard action buttons #}
+{% macro consume_buttons(item, next_url) %}
+  <form method="post" action="{{ url_for('consumption.consume', item_id=item.id) }}" class="inline-form">
+    {{ csrf() }}
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <button class="btn btn-primary btn-sm" type="submit">Mark consumed</button>
+  </form>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('consumption.partial', item_id=item.id, next=next_url) }}">Partial</a>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('consumption.discard', item_id=item.id, next=next_url) }}">Discard</a>
+{% endmacro %}

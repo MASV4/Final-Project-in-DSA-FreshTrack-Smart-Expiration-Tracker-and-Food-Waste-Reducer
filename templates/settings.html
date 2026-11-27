@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, check, csrf %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settings</h1><p class="muted">Manage your profile, security and notification preferences.</p></div></div>
+<div class="grid-2">
+  <section class="card">
+    <h2>👤 Profile</h2>
+    <p class="muted">Email address: <strong>{{ current_user.email }}</strong> <small>(cannot be changed)</small></p>
+    <form method="post" action="{{ url_for('settings.update_profile') }}" novalidate>{{ profile_form.hidden_tag() }}
+      {{ field(profile_form.full_name) }}<button class="btn btn-primary" type="submit">Save profile</button></form>
+  </section>
+
+  <section class="card">
+    <h2>🔒 Change password</h2>
+    <form method="post" action="{{ url_for('settings.change_password') }}" novalidate>{{ password_form.hidden_tag() }}
+      {{ field(password_form.current_password, autocomplete="current-password") }}
+      {{ field(password_form.new_password, hint="At least 8 characters, with a letter and a number.", autocomplete="new-password") }}
+      {{ field(password_form.confirm_password, autocomplete="new-password") }}
+      <button class="btn btn-primary" type="submit">Change password</button></form>
+  </section>
+
+  <section class="card">
+    <h2>🔔 Notification preferences</h2>
+    <form method="post" action="{{ url_for('settings.update_preferences') }}" novalidate>{{ pref_form.hidden_tag() }}
+      {{ check(pref_form.notifications_enabled) }}
+      {{ field(pref_form.alert_days, hint="Notifications are created when food is within this many days of expiring, on the day it expires, and after it expires. Statuses and the Consume First list always use the fixed rules (Critical ≤ 2 days, Expiring Soon 3-5, Upcoming 6-7).") }}
+      <button class="btn btn-primary" type="submit">Save preferences</button></form>
+  </section>
+
+  <section class="card">
+    <h2>🗂️ Data management</h2>
+    <p class="muted">Sample data is clearly tagged “Sample” and never mixed up with your own records.</p>
+    <div class="btn-stack">
+      {% if sample_count %}
+        <a class="btn btn-ghost btn-block" href="{{ url_for('settings.remove_sample') }}">Remove sample data ({{ sample_count }} records)</a>
+      {% else %}
+        <form method="post" action="{{ url_for('settings.load_sample') }}">{{ csrf() }}<button class="btn btn-ghost btn-block" type="submit">Load sample data</button></form>
+      {% endif %}
+      <a class="btn btn-ghost btn-block" href="{{ url_for('reports.index') }}">📄 Download reports (CSV)</a>
+      <a class="btn btn-ghost btn-block" href="{{ url_for('history.export') }}">⬇ Export full history (CSV)</a>
+      <a class="btn btn-danger-ghost btn-block" href="{{ url_for('settings.reset_data') }}">Delete all my food data…</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>🚪 Session</h2>
+    <p class="muted">Signed in as {{ current_user.email }}.</p>
+    <form method="post" action="{{ url_for('auth.logout') }}">{{ csrf() }}<button class="btn btn-ghost" type="submit">Log out</button></form>
+  </section>
+</div>
+{% endblock %}

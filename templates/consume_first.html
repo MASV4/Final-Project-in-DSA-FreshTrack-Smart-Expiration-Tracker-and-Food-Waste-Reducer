@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, priority, thumb, sample_tag, empty, consume_buttons, csrf %}
+{% block title %}Consume First{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Consume First</h1>
+  <p class="muted">FEFO (First Expired, First Out): the food that expires soonest comes first. Ties are sorted alphabetically. Ordered by a min-heap priority queue: <a href="{{ url_for('algorithms.index') }}">see the Algorithm Lab</a>.</p></div></div>
+
+{% if fefo.expired %}
+<section class="card card-danger">
+  <h2>⚠️ Already expired: inspect or discard</h2>
+  <p class="muted">Expiration dates are estimates. Check these carefully; if anything looks, smells or tastes off, throw it away and record it.</p>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Food</th><th>Quantity</th><th>Expired</th><th>Storage</th><th>Action</th></tr></thead><tbody>
+  {% for e in fefo.expired %}{% set i = e.item %}
+    <tr class="row-expired">
+      <td data-label="Food"><a class="item-main" href="{{ url_for('inventory.view', item_id=i.id) }}">{{ thumb(i) }}<strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}</a></td>
+      <td data-label="Quantity">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
+      <td data-label="Expired">{{ i.expiration_date|d }}<small class="block days-expired">{{ e.status.days_text }}</small></td>
+      <td data-label="Storage">{{ i.storage_location }}</td>
+      <td data-label="Action" class="actions"><a class="btn btn-danger btn-sm" href="{{ url_for('consumption.discard', item_id=i.id, next=url_for('expiration.consume_first')) }}">Discard</a>
+        <form method="post" action="{{ url_for('consumption.consume', item_id=i.id) }}" class="inline-form">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('expiration.consume_first') }}"><button class="btn btn-ghost btn-sm" type="submit">Mark as Consumed</button></form></td>
+    </tr>
+  {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+
+<section class="card table-card">
+  <h2>Eat these in order</h2>
+  {% if fefo.active %}
+  <div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Food</th><th>Qty left</th><th>Expires</th><th>Days</th><th>Storage</th><th>Priority</th><th>Recommended action</th><th>Mark</th></tr></thead><tbody>
+  {% for e in fefo.active %}{% set i = e.item %}
+    <tr class="row-{{ e.status.css }}">
+      <td data-label="#"><span class="rank">{{ loop.index }}</span></td>
+      <td data-label="Food"><a class="item-main" href="{{ url_for('inventory.view', item_id=i.id) }}">{{ thumb(i) }}<strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}</a></td>
+      <td data-label="Qty left">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
+      <td data-label="Expires">{{ i.expiration_date|d }}</td>
+      <td data-label="Days"><span class="days days-{{ e.status.css }}">{{ e.status.days_left }}</span></td>
+      <td data-label="Storage">{{ i.storage_location }}</td>
+      <td data-label="Priority">{{ priority(e.status) }}</td>
+      <td data-label="Action" class="small">{{ e.status.action }}</td>
+      <td data-label="Mark" class="actions">{{ consume_buttons(i, url_for('expiration.consume_first')) }}</td>
+    </tr>
+  {% endfor %}</tbody></table></div>
+  {% elif not fefo.expired %}
+    {{ empty('🍽️', 'Nothing to prioritise', 'Your inventory is empty. Add some groceries to build your FEFO list.') }}
+  {% else %}{{ empty('👍', 'No other food', 'Everything else has been used up.') }}{% endif %}
+</section>
+{% endblock %}

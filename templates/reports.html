@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Reports</h1><p class="muted">Download CSV files of your real records. Open them in Excel, Numbers or Google Sheets.</p></div></div>
+<div class="grid-2">
+{% for key, (title, desc) in reports.items() %}
+  <section class="card">
+    <h2>{{ title }}</h2>
+    <p class="muted">{{ desc }}</p>
+    <form method="get" action="{{ url_for('reports.download', kind=key) }}" class="report-form">
+      <div class="form-group"><label for="cat-{{ key }}">Category</label>
+        <select class="input" id="cat-{{ key }}" name="category"><option value="">All categories</option>{% for c in categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
+      <div class="form-row">
+        <div class="form-group"><label for="s-{{ key }}">From</label><input class="input" type="date" id="s-{{ key }}" name="start"></div>
+        <div class="form-group"><label for="e-{{ key }}">To</label><input class="input" type="date" id="e-{{ key }}" name="end"></div>
+      </div>
+      <button class="btn btn-primary" type="submit">⬇ Download CSV</button>
+    </form>
+  </section>
+{% endfor %}
+</div>
+<p class="muted small">Food History can also be exported from the <a href="{{ url_for('history.index') }}">history page</a>.</p>
+{% endblock %}

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+instance/
+database/*.db
+uploads/*
+!uploads/.gitkeep
+generated_charts/*
+!generated_charts/.gitkeep
+.pytest_cache/

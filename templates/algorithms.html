@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Algorithm Lab{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Algorithm Lab</h1>
+  <p class="muted">Which data structures FreshTrack uses, why, and how the alternatives compare on the same data.</p></div>
+  <form method="post" action="{{ url_for('algorithms.run') }}">{{ csrf() }}<button class="btn btn-primary" type="submit">▶ Run full benchmark (100 / 1,000 / 10,000)</button></form></div>
+
+<section class="card">
+  <h2>Where each DSA concept is used</h2>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Concept</th><th>Used for</th><th>File</th><th>Cost</th></tr></thead><tbody>
+    <tr><td><strong>Min-heap (priority queue)</strong></td><td>FEFO order, Consume First list and dashboard top 5</td><td><code>services/dsa/min_heap.py</code>, <code>fefo_algorithm.py</code></td><td>push/pop O(log n), heapify O(n)</td></tr>
+    <tr><td><strong>AVL tree (self-balancing BST)</strong></td><td>Name index: sort by name, duplicate-purchase detection</td><td><code>services/dsa/avl_tree.py</code>, <code>inventory_index.py</code></td><td>search/insert/delete O(log n)</td></tr>
+    <tr><td><strong>Linked stack (LIFO)</strong></td><td>“Undo last action” on the History page</td><td><code>services/dsa/linked_stack.py</code>, <code>undo_service.py</code></td><td>push/pop/peek O(1)</td></tr>
+    <tr><td><strong>Insertion / merge / heap sort</strong></td><td>Compared below (heap sort is the FEFO ordering)</td><td><code>services/dsa/sorting.py</code></td><td>O(n²) / O(n log n) / O(n log n)</td></tr>
+    <tr><td><strong>Linear / binary search</strong></td><td>Compared against the AVL lookup</td><td><code>services/dsa/searching.py</code></td><td>O(n) / O(log n)</td></tr>
+  </tbody></table></div>
+</section>
+
+<h2 class="section-title">Measured results (best of runs, milliseconds)</h2>
+<div class="grid-2">
+<section class="card"><h2>1. Ordering the inventory</h2>
+  <div class="table-wrap"><table class="table"><thead><tr><th>n</th><th>Insertion</th><th>Merge</th><th>Heap</th><th>sorted()</th></tr></thead><tbody>
+  {% for r in res.sort %}<tr><td>{{ '{:,}'.format(r.n) }}</td><td>{{ '%.3f'|format(r.insertion) }}</td><td>{{ '%.3f'|format(r.merge) }}</td><td>{{ '%.3f'|format(r.heap) }}</td><td>{{ '%.3f'|format(r.builtin) }}</td></tr>{% endfor %}</tbody></table></div>
+  <img src="{{ url_for('algorithms.chart', name='sorting') }}" alt="Sorting benchmark chart" width="704" height="440"></section>
+<section class="card"><h2>2. Picking the 5 most urgent</h2>
+  <div class="table-wrap"><table class="table"><thead><tr><th>n</th><th>Sort, then slice</th><th>Heap top-5</th></tr></thead><tbody>
+  {% for r in res.topk %}<tr><td>{{ '{:,}'.format(r.n) }}</td><td>{{ '%.3f'|format(r.sort_then_slice) }}</td><td>{{ '%.3f'|format(r.heap) }}</td></tr>{% endfor %}</tbody></table></div>
+  <img src="{{ url_for('algorithms.chart', name='topk') }}" alt="Top-k benchmark chart" width="704" height="440"></section>
+</div>
+<section class="card"><h2>3. Finding items by name ({{ res.lookups }} lookups averaged)</h2>
+  <div class="table-wrap"><table class="table"><thead><tr><th>n</th><th>Linear (ms/lookup)</th><th>Binary (ms/lookup)</th><th>AVL (ms/lookup)</th><th>AVL build (ms)</th><th>AVL height</th></tr></thead><tbody>
+  {% for r in res.search %}<tr><td>{{ '{:,}'.format(r.n) }}</td><td>{{ '%.5f'|format(r.linear) }}</td><td>{{ '%.5f'|format(r.binary) }}</td><td>{{ '%.5f'|format(r.avl) }}</td><td>{{ '%.2f'|format(r.avl_build) }}</td><td>{{ r.avl_height }}</td></tr>{% endfor %}</tbody></table></div>
+  <img src="{{ url_for('algorithms.chart', name='search') }}" alt="Search benchmark chart" width="704" height="440"></section>
+
+<section class="card definitions"><h2>What the numbers say (at n = {{ '{:,}'.format(v.n) }})</h2>
+<ul>
+  <li><strong>Insertion sort is the wrong choice</strong>: about {{ '%.0f'|format(v.insertion_vs_merge) }}× slower than merge sort and {{ '%.0f'|format(v.insertion_vs_heap) }}× slower than heap sort, and the gap grows with n (quadratic vs n log n).</li>
+  <li><strong>Why a heap for FEFO</strong>: merge sort is a little faster for a one-off full sort, but FEFO needs a <em>priority queue</em>: new items arrive and the next-to-expire item is needed repeatedly. A heap inserts in O(log n) instead of re-sorting, and top-5 is several times faster than sorting everything.</li>
+  <li><strong>Why an AVL tree for names</strong>: linear search is about {{ '%.0f'|format(v.linear_vs_avl) }}× slower than an AVL lookup. A sorted array + binary search is just as fast to <em>read</em>, but costs O(n) to insert; the AVL tree keeps both lookups and inserts at O(log n), and in-order traversal gives the sorted list for free.</li>
+  <li>All outputs were checked to be identical before timing was reported. Times vary a little between computers; the <em>trend</em> is what matters.</li>
+</ul></section>
+{% endblock %}

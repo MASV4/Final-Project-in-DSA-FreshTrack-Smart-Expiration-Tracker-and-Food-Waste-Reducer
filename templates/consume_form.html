@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, badge, thumb %}
+{% block title %}{{ 'Partially consume' if mode == 'partial' else 'Discard' }} {{ item.food_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div class="detail-title">{{ thumb(item) }}<div>
+  <h1>{{ 'Partially consumed' if mode == 'partial' else 'Discard food' }}: {{ item.food_name }}</h1>
+  <p class="muted">{{ item.quantity|qty }} {{ item.unit|lower }} available · expires {{ item.expiration_date|d }} {{ badge(status) }}</p></div></div></div>
+
+<form method="post" class="card form-card narrow" novalidate>
+  {{ form.hidden_tag() }}
+  {% if request.args.get('next') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}
+  {% if mode == 'partial' and status.is_expired %}<p class="callout warn">⚠️ This item is past its date. Inspect it carefully; consider discarding it instead.</p>{% endif %}
+  {{ field(form.quantity, hint="Maximum: " ~ (item.quantity|qty) ~ " " ~ (item.unit|lower)) }}
+  {% if mode == 'discard' %}{{ field(form.reason) }}
+    <p class="hint">Estimated loss uses {{ item.unit_price|money }} per unit.</p>{% endif %}
+  <div class="btn-row">
+    <button class="btn {{ 'btn-primary' if mode == 'partial' else 'btn-danger' }}" type="submit">{{ 'Record consumption' if mode == 'partial' else 'Record discard' }}</button>
+    <a class="btn btn-ghost" href="{{ request.args.get('next') if request.args.get('next', '').startswith('/') and not request.args.get('next', '').startswith('//') else url_for('inventory.view', item_id=item.id) }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

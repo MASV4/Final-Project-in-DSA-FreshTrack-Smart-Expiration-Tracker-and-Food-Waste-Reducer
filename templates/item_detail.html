@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, priority, thumb, sample_tag, csrf %}
+{% block title %}{{ item.food_name }}{% endblock %}
+{% block content %}
+{% set s = item.status %}
+<div class="page-head">
+  <div class="detail-title">{{ thumb(item) }}<div><h1>{{ item.food_name }} {{ sample_tag(item) }}</h1><p class="muted">{{ item.category }} · {{ item.storage_location }}</p></div></div>
+  <div class="btn-row">
+    <a class="btn btn-ghost" href="{{ url_for('inventory.edit', item_id=item.id) }}">Edit</a>
+    <a class="btn btn-danger-ghost" href="{{ url_for('inventory.delete', item_id=item.id) }}">Delete</a>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Details</h2>
+    <dl class="details">
+      <dt>Status</dt><dd>{% if item.is_completed %}<span class="badge badge-done">Completed</span>{% else %}{{ badge(s) }} {{ priority(s) }}{% endif %}</dd>
+      {% if not item.is_completed %}<dt>Time left</dt><dd>{{ s.days_text }}</dd>{% endif %}
+      <dt>Quantity left</dt><dd>{{ item.quantity|qty }} {{ item.unit|lower }} <small class="muted">(of {{ item.initial_quantity|qty }} bought)</small></dd>
+      <dt>Purchased</dt><dd>{{ item.purchase_date|d }}</dd>
+      <dt>Expires</dt><dd>{{ item.expiration_date|d }}</dd>
+      <dt>Estimated price</dt><dd>{{ item.estimated_price|money }} <small class="muted">({{ item.unit_price|money }} per {{ item.unit|lower|replace('kilograms','kg')|replace('pieces','piece') }})</small></dd>
+      <dt>Value remaining</dt><dd>{{ item.remaining_value|money }}</dd>
+      <dt>Notes</dt><dd>{{ item.notes or '–' }}</dd>
+    </dl>
+    {% if not item.is_completed %}<p class="callout">💡 {{ s.action }}</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>What happened to it?</h2>
+    {% if item.is_completed %}
+      <p class="muted">This item is completed (nothing left), but its history is preserved below.</p>
+    {% else %}
+      <div class="btn-stack">
+        <form method="post" action="{{ url_for('consumption.consume', item_id=item.id) }}">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('inventory.view', item_id=item.id) }}"><button class="btn btn-primary btn-block" type="submit">✓ Mark all as Consumed</button></form>
+        <a class="btn btn-ghost btn-block" href="{{ url_for('consumption.partial', item_id=item.id) }}">Partially Consumed…</a>
+        <a class="btn btn-danger-ghost btn-block" href="{{ url_for('consumption.discard', item_id=item.id) }}">Mark as Discarded…</a>
+      </div>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <h2>Activity for this item</h2>
+  {% if history %}
+  <div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Activity</th><th>Quantity</th><th>Value</th><th>Details</th></tr></thead><tbody>
+    {% for a in history %}<tr><td data-label="Date">{{ a.activity_date|dt }}</td><td data-label="Activity"><span class="badge badge-act-{{ a.activity_type }}">{{ a.activity_type|replace('_',' ')|capitalize }}</span></td><td data-label="Quantity">{{ a.quantity|qty }} {{ (a.unit or '')|lower }}</td><td data-label="Value">{{ a.estimated_value|money }}</td><td data-label="Details">{{ a.reason or '' }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="muted">No activity recorded yet.</p>{% endif %}
+</section>
+{% endblock %}

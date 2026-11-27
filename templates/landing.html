@@ -1,0 +1,47 @@
+{% extends "public_base.html" %}
+{% block title %}Track Freshness. Reduce Waste. Save More.{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-text">
+    <span class="pill">🌱 Household food waste reducer</span>
+    <h1>Track Freshness.<br>Reduce Waste.<br><em>Save More.</em></h1>
+    <p>FreshTrack watches every expiration date in your kitchen, tells you what to eat first, and shows how much food and money you save by wasting less.</p>
+    <div class="hero-cta">
+      {% if current_user.is_authenticated %}
+        <a class="btn btn-primary btn-lg" href="{{ url_for('dashboard.index') }}">Go to my dashboard</a>
+      {% else %}
+        <a class="btn btn-primary btn-lg" href="{{ url_for('auth.register') }}">Create free account</a>
+        <a class="btn btn-ghost btn-lg" href="{{ url_for('auth.login') }}">I already have an account</a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="hero-art" aria-hidden="true">
+    <div class="art-card art-critical"><span>🥛</span><div><strong>Fresh Milk</strong><small>1 day left</small></div><em>Critical</em></div>
+    <div class="art-card art-soon"><span>🥬</span><div><strong>Lettuce</strong><small>4 days left</small></div><em>Expiring Soon</em></div>
+    <div class="art-card art-safe"><span>🍚</span><div><strong>Rice</strong><small>300 days left</small></div><em>Safe</em></div>
+  </div>
+</section>
+
+<section class="features">
+  <h2>Everything you need to stop wasting food</h2>
+  <div class="feature-grid">
+    <article class="feature"><span>⏱️</span><h3>FEFO prioritisation</h3><p>“First Expired, First Out” ranks your food by expiration date so you always know what to use next.</p></article>
+    <article class="feature"><span>🔔</span><h3>Smart alerts</h3><p>Automatic notifications for food expiring soon, today, or already expired. No manual updates.</p></article>
+    <article class="feature"><span>🧺</span><h3>Full inventory</h3><p>Add, edit, search, filter and sort groceries by category, storage location and freshness.</p></article>
+    <article class="feature"><span>📊</span><h3>Waste analytics</h3><p>Charts of what you eat versus throw away, with money saved and money lost.</p></article>
+    <article class="feature"><span>🛒</span><h3>Grocery insights</h3><p>Recommendations built from your own habits: avoid duplicates and over-buying.</p></article>
+    <article class="feature"><span>📄</span><h3>CSV reports</h3><p>Download inventory, consumption, waste and savings reports any time.</p></article>
+  </div>
+</section>
+
+<section class="how">
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li><strong>Add</strong> groceries with their expiration dates.</li>
+    <li><strong>Check</strong> the Consume First list each day.</li>
+    <li><strong>Record</strong> what you eat or throw away.</li>
+    <li><strong>Learn</strong> from your analytics and shop smarter.</li>
+  </ol>
+  <p class="disclaimer">Expiration dates are estimates entered by you. FreshTrack helps you plan, but always inspect food and use your judgement. A date that has not passed does not guarantee that food is safe.</p>
+</section>
+{% endblock %}

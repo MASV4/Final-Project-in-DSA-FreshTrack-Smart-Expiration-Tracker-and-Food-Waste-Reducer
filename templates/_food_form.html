@@ -1,0 +1,24 @@
+{% from "_macros.html" import field, check %}
+<form method="post" enctype="multipart/form-data" class="card form-card" novalidate>
+  {{ form.hidden_tag() }}
+  <div class="form-grid">
+    {{ field(form.food_name, extra_class='span-2', autofocus=true, maxlength=100) }}
+    {{ field(form.category) }}
+    {{ field(form.storage_location) }}
+    {{ field(form.quantity, hint=quantity_hint|default(None)) }}
+    {{ field(form.unit) }}
+    {{ field(form.purchase_date) }}
+    {{ field(form.expiration_date, hint="Dates are estimates. Always inspect food before eating it.") }}
+    {{ field(form.estimated_price, hint="Total price paid for the whole purchased quantity (used to estimate money saved or lost).") }}
+    {{ field(form.image) }}
+  </div>
+  {% if item is defined and item.image_filename %}
+    <div class="current-image"><img class="thumb thumb-lg" src="{{ url_for('inventory.uploaded_file', filename=item.image_filename) }}" alt="Current image">{{ check(form.remove_image) }}</div>
+  {% endif %}
+  {{ check(form.allow_expired) }}
+  {{ field(form.notes, rows=3, maxlength=500) }}
+  <div class="btn-row">
+    <button class="btn btn-primary" type="submit">{{ submit_label }}</button>
+    <a class="btn btn-ghost" href="{{ cancel_url }}">Cancel</a>
+  </div>
+</form>

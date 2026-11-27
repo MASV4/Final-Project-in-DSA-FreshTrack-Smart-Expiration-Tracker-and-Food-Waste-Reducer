@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, priority, thumb, sample_tag, empty, consume_buttons, csrf %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+
+{# ---- Page header ----------------------------------------- #}
+<div class="page-head">
+  <div>
+    <h1>{{ current_user.first_name }}'s kitchen</h1>
+    <p class="muted">{{ today|d }}</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('inventory.add') }}">+ Add item</a>
+</div>
+
+{# ---- Stat strip ------------------------------------------ #}
+<div class="stat-grid" aria-label="Kitchen at a glance">
+  <a class="stat stat-total" href="{{ url_for('inventory.list_items') }}">
+    <strong>{{ stats.total }}</strong>
+    <small>Items tracked</small>
+  </a>
+  <a class="stat stat-soon" href="{{ url_for('expiration.alerts') }}">
+    <strong>{{ stats.expiring }}</strong>
+    <small>Expiring within 7 days</small>
+  </a>
+  <a class="stat stat-expired" href="{{ url_for('inventory.list_items', status='expired') }}">
+    <strong>{{ stats.expired }}</strong>
+    <small>Past expiry date</small>
+  </a>
+  <a class="stat stat-safe" href="{{ url_for('inventory.list_items', status='safe') }}">
+    <strong>{{ stats.safe }}</strong>
+    <small>Plenty of time left</small>
+  </a>
+  <a class="stat stat-saved" href="{{ url_for('analytics.index', period='all') }}">
+    <strong>{{ waste.saved_items }}</strong>
+    <small>Items used in time</small>
+  </a>
+  <a class="stat stat-money" href="{{ url_for('analytics.index', period='all') }}">
+    <strong>{{ waste.money_saved|money }}</strong>
+    <small>Estimated savings</small>
+  </a>
+</div>
+
+{# ---- Empty / welcome state ------------------------------- #}
+{% if stats.total == 0 and not waste.has_data %}
+<div class="card welcome" style="margin-bottom:2rem;">
+  <h2>Your inventory is empty</h2>
+  <p style="margin-bottom:1.25rem;color:var(--ink-mid);">
+    Add your first item, or load some clearly-marked sample data to explore every feature.
+  </p>
+  <div class="btn-row">
+    <a class="btn btn-primary" href="{{ url_for('inventory.add') }}">+ Add first item</a>
+    <form method="post" action="{{ url_for('settings.load_sample') }}" class="inline-form">
+      {{ csrf() }}
+      <button class="btn btn-ghost" type="submit">Load sample data</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{# ---- Main dashboard body --------------------------------- #}
+<div class="dash-layout">
+
+  {# LEFT: primary column — the most urgent question #}
+  <div>
+
+    {# Consume first (FEFO list) — the main thing #}
+    <div class="card{% if consume_first %} card-urgent{% endif %}">
+      <div class="section-rule">
+        <h2>Use these first</h2>
+        <a href="{{ url_for('expiration.consume_first') }}">Full list</a>
+      </div>
+      {% if consume_first %}
+      <ol class="fefo-list">
+        {% for e in consume_first %}
+        <li>
+          <span class="rank">{{ loop.index }}</span>
+          <a class="item-main" href="{{ url_for('inventory.view', item_id=e.item.id) }}">
+            <div>
+              <strong>{{ e.item.food_name }}</strong>
+              <small>{{ e.item.storage_location }} &middot; {{ e.status.days_text }}</small>
+            </div>
+          </a>
+          {{ priority(e.status) }}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      {{ empty('', 'Nothing urgent', 'Add food items to see your use-first list.') }}
+      {% endif %}
+    </div>
+
+    {# Expiring soon #}
+    <div class="card{% if expiring %} card-urgent{% endif %}">
+      <div class="section-rule">
+        <h2>Expiring soon</h2>
+        <a href="{{ url_for('expiration.alerts') }}">All alerts</a>
+      </div>
+      {% if expiring %}
+      <ul class="item-list">
+        {% for e in expiring %}
+        <li>
+          <a href="{{ url_for('inventory.view', item_id=e.item.id) }}" class="item-main">
+            {{ thumb(e.item) }}
+            <div>
+              <strong>{{ e.item.food_name }}</strong> {{ sample_tag(e.item) }}
+              <small>{{ e.item.expiration_date|d }} &middot; {{ e.item.quantity|qty }}&thinsp;{{ e.item.unit|lower }}</small>
+            </div>
+          </a>
+          <div class="item-side">
+            <span class="days days-{{ e.status.css }}">{{ e.status.days_text }}</span>
+            {{ priority(e.status) }}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ empty('', 'Nothing urgent', 'No food is expired or expiring within 7 days.') }}
+      {% endif %}
+    </div>
+
+    {# Recently added #}
+    <div class="card">
+      <div class="section-rule">
+        <h2>Recently added</h2>
+        <a href="{{ url_for('inventory.list_items') }}">Inventory</a>
+      </div>
+      {% if recent %}
+      <ul class="item-list compact">
+        {% for i in recent %}
+        <li>
+          <a href="{{ url_for('inventory.view', item_id=i.id) }}" class="item-main">
+            {{ thumb(i) }}
+            <div>
+              <strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}
+              <small>Added {{ i.created_at|d }} &middot; {{ i.category }}</small>
+            </div>
+          </a>
+          {{ badge(i.status) }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ empty('', 'Nothing yet', 'Recently added groceries will appear here.') }}
+      {% endif %}
+    </div>
+
+  </div>{# /left column #}
+
+  {# RIGHT: secondary column #}
+  <div>
+
+    {# Notifications #}
+    <div class="card">
+      <div class="section-rule">
+        <h2>Alerts
+          {% if unread_count %}<span class="count">{{ unread_count }}</span>{% endif %}
+        </h2>
+        <a href="{{ url_for('expiration.alerts') }}">All alerts</a>
+      </div>
+      {% if urgent %}
+      <ul class="notif-list">
+        {% for n in urgent %}
+        <li class="notif notif-{{ n.css }}">
+          <div>
+            <strong>{{ n.food_name }}</strong>
+            <p>{{ n.message }}</p>
+          </div>
+          <form method="post" action="{{ url_for('notifications.mark_read', notif_id=n.id) }}">
+            {{ csrf() }}
+            <input type="hidden" name="next" value="{{ url_for('dashboard.index') }}">
+            <button class="btn btn-ghost btn-sm" type="submit">Dismiss</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ empty('', 'All clear', 'No unread notifications.') }}
+      {% endif %}
+    </div>
+
+    {# Waste overview #}
+    <div class="card">
+      <div class="section-rule">
+        <h2>Waste overview</h2>
+        <a href="{{ url_for('analytics.index', period='all') }}">Analytics</a>
+      </div>
+      <div class="mini-stats">
+        <div><strong>{{ waste.consumed_items }}</strong><small>Items consumed</small></div>
+        <div><strong>{{ waste.discarded_items }}</strong><small>Items discarded</small></div>
+        <div class="good"><strong>{{ waste.money_saved|money }}</strong><small>Estimated saved</small></div>
+        <div class="bad"><strong>{{ waste.money_lost|money }}</strong><small>Estimated lost</small></div>
+      </div>
+      <p class="muted small">Waste rate: <strong>{{ waste.waste_pct }}%</strong>. All-time totals. "Saved" counts items consumed on or before their expiry date.</p>
+    </div>
+
+    {# Quick actions #}
+    <div class="card">
+      <div class="section-rule">
+        <h2>Quick actions</h2>
+      </div>
+      <div class="quick-actions">
+        <a class="btn btn-primary" href="{{ url_for('inventory.add') }}">+ Add item</a>
+        <a class="btn btn-ghost" href="{{ url_for('inventory.list_items') }}">View inventory</a>
+        <a class="btn btn-ghost" href="{{ url_for('expiration.alerts') }}">Expiry alerts</a>
+        <a class="btn btn-ghost" href="{{ url_for('analytics.index') }}">Analytics</a>
+      </div>
+    </div>
+
+  </div>{# /right column #}
+
+</div>{# /dash-layout #}
+
+{% endblock %}

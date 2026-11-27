@@ -1,0 +1,329 @@
+/* ============================================================
+   FreshTrack – Dashboard, lists, tables, analytics
+   Kitchen Ledger design language
+   ============================================================ */
+
+/* ---- Stat strip (replaces the old grid of emoji cards) ---- */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  border: 1px solid var(--rule);
+  margin-bottom: 2rem;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.1rem;
+  border-right: 1px solid var(--rule);
+  color: inherit;
+  text-decoration: none;
+  transition: background .1s;
+}
+.stat:last-child { border-right: 0; }
+a.stat:hover { background: var(--paper-dark); color: inherit; }
+.stat-icon { display: none; }  /* No emoji */
+.stat strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.9rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  margin-bottom: .3rem;
+}
+.stat small {
+  font-family: var(--font-body);
+  font-size: .75rem;
+  color: var(--ink-faint);
+  display: block;
+  line-height: 1.3;
+}
+.stat small em { font-style: normal; font-size: .7rem; }
+
+/* Urgency states on stat strip */
+.stat-expired strong  { color: var(--stamp); }
+.stat-soon    strong  { color: var(--orange); }
+.stat-safe    strong  { color: var(--forest); }
+.stat-money   strong  { color: var(--forest); }
+.stat-saved   strong  { color: var(--forest); }
+
+/* ---- Dashboard layout ------------------------------------- */
+/* Two primary columns, but NOT uniform — left column is wider */
+.dash-layout {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 0 1.75rem;
+  align-items: start;
+}
+
+/* Full-width row that spans both columns */
+.dash-full { grid-column: 1 / -1; }
+
+/* ---- Section headings within cards ----------------------- */
+.section-rule {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 .75rem;
+  padding-bottom: .5rem;
+  border-bottom: 1px solid var(--rule);
+}
+.section-rule h2 { margin: 0; }
+.section-rule a {
+  font-size: .78rem;
+  letter-spacing: .03em;
+  text-decoration: none;
+  color: var(--ink-faint);
+  font-family: var(--font-body);
+  font-style: normal;
+}
+.section-rule a:hover { color: var(--ink); }
+
+/* ---- Item lists (ledger rows) ----------------------------- */
+.item-list, .fefo-list, .notif-list, .plain-list, .rec-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.item-list li, .fefo-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  padding: .6rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.item-list li:last-child,
+.fefo-list li:last-child { border-bottom: 0; }
+
+.item-main {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  text-decoration: none;
+  color: inherit;
+  min-width: 0;
+  flex: 1;
+}
+.item-main strong,
+.item-main small { display: block; }
+.item-main strong { font-weight: 600; font-size: .93rem; }
+.item-main small  {
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  color: var(--ink-faint);
+  letter-spacing: .02em;
+  margin-top: .1rem;
+}
+.item-main:hover strong { text-decoration: underline; text-underline-offset: 2px; }
+
+.item-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .2rem;
+  flex: none;
+  text-align: right;
+}
+
+/* FEFO numbered list */
+.fefo-list .item-main { flex: 1; }
+.rank {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  color: var(--ink-faint);
+  flex: none;
+  background: var(--paper-dark);
+}
+
+/* ---- Dashboard stat blocks -------------------------------- */
+.mini-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  margin-bottom: .75rem;
+}
+.mini-stats div {
+  background: var(--white);
+  padding: .8rem 1rem;
+}
+.mini-stats strong {
+  display: block;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  margin-bottom: .2rem;
+}
+.mini-stats small { color: var(--ink-faint); font-size: .78rem; }
+.mini-stats .good strong { color: var(--forest); }
+.mini-stats .bad  strong { color: var(--stamp); }
+
+/* ---- Quick actions ---------------------------------------- */
+.quick-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .5rem;
+}
+
+/* ---- Welcome / empty dashboard card ----------------------- */
+.welcome {
+  background: var(--paper-dark);
+  border-color: var(--rule);
+}
+.welcome h2 { font-size: 1.5rem; margin-bottom: .5rem; }
+
+/* ---- Notifications ---------------------------------------- */
+.notif-list .notif {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: .75rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.notif-list .notif:last-child { border-bottom: 0; }
+.notif p { margin: .15rem 0 .1rem; font-size: .88rem; color: var(--ink-faint); }
+
+/* Urgent notification — use the stamp device */
+.notif-expired, .notif-critical {
+  position: relative;
+  padding-left: .75rem;
+}
+.notif-expired::before,
+.notif-critical::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: .9rem;
+  width: 2px;
+  height: calc(100% - 1.6rem);
+  background: var(--stamp);
+}
+.notif-soon::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: .9rem;
+  width: 2px;
+  height: calc(100% - 1.6rem);
+  background: var(--orange);
+}
+.notif-soon { position: relative; padding-left: .75rem; }
+
+/* ---- Item detail ------------------------------------------ */
+.detail-title { display: flex; align-items: center; gap: 1rem; }
+.detail-title h1 { margin: 0; }
+.details {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: .5rem 1rem;
+  margin: 0;
+}
+.details dt {
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  letter-spacing: .03em;
+}
+.details dd { margin: 0; }
+
+/* ---- Recs ------------------------------------------------- */
+.plain-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: .45rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.rec {
+  padding: .75rem 1rem;
+  margin-bottom: .6rem;
+  border: 1px solid var(--rule);
+  background: var(--paper-dark);
+  font-size: .9rem;
+}
+.rec-danger   { border-color: var(--stamp);  background: var(--stamp-bg); }
+.rec-warn     { border-color: #c0651a; background: #fdf6e8; }
+.rec-info     { border-color: #5b8def; background: #f0f5ff; }
+.rec-tip      { border-color: var(--forest); background: var(--light); }
+.rec-list .rec { margin-bottom: 0; }
+
+/* ---- Tables ----------------------------------------------- */
+.table-card { padding: 1.25rem 0 0; overflow: hidden; }
+.table-card > h2 { padding: 0 1.4rem; }
+.table-wrap { overflow-x: auto; }
+
+.table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.table th {
+  text-align: left;
+  background: var(--paper-dark);
+  color: var(--ink-faint);
+  font-weight: 600;
+  font-family: var(--font-body);
+  font-size: .75rem;
+  letter-spacing: .04em;
+  padding: .6rem 1rem;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--rule);
+  text-transform: uppercase;
+}
+.table td {
+  padding: .7rem 1rem;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: middle;
+}
+.table tbody tr:hover { background: var(--paper); }
+.table .actions { white-space: nowrap; }
+.table .actions .btn { margin: 1px 0; }
+
+/* Row status — left border only on the first cell */
+.row-expired  td:first-child { border-left: 3px solid var(--stamp); }
+.row-critical td:first-child { border-left: 3px solid var(--dark-red); }
+.row-soon     td:first-child { border-left: 3px solid var(--orange); }
+.row-upcoming td:first-child { border-left: 3px solid #d4a017; }
+.row-safe     td:first-child { border-left: 3px solid var(--forest); }
+.row-done { opacity: .6; }
+
+/* ---- Charts ----------------------------------------------- */
+.chart-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.chart-card { margin: 0 0 1.25rem; padding: .75rem; text-align: center; }
+.chart-card img { width: 100%; border: 1px solid var(--rule); }
+
+.definitions ul { padding-left: 1.2rem; margin: 0; }
+.definitions li { margin-bottom: .45rem; color: var(--ink-faint); }
+.definitions strong { color: var(--ink); }
+
+/* ---- Undo bar --------------------------------------------- */
+.undo-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: .75rem 1.25rem;
+}
+
+/* ---- Filter bar ------------------------------------------- */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+  align-items: flex-end;
+  padding: 1rem 1.25rem;
+  background: var(--paper-dark);
+  border-bottom: 1px solid var(--rule);
+}
+.filter-bar .form-group { margin: 0; min-width: 130px; }
+.filter-bar .grow { flex: 1 1 220px; }
+.filter-bar .btn-row { padding-bottom: 1px; }
+

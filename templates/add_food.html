@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Add Food Item{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Add Food Item</h1><p class="muted">Record a new grocery item and its expiration date.</p></div></div>
+{% set submit_label = 'Add to inventory' %}{% set cancel_url = url_for('inventory.list_items') %}
+{% include "_food_form.html" %}
+{% endblock %}

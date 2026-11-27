@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, thumb, sample_tag, empty, csrf %}
+{% block title %}My Inventory{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>My Inventory</h1><p class="muted">{{ items|length }} item{{ '' if items|length == 1 else 's' }}{% if filtered %} match your filters{% endif %}.</p></div>
+  <a class="btn btn-accent" href="{{ url_for('inventory.add') }}">+ Add Food Item</a>
+</div>
+
+<form method="get" class="card filter-bar" role="search">
+  <div class="form-group grow"><label for="q">Search</label><input class="input" id="q" type="search" name="q" value="{{ f.q }}" placeholder="Search by food name…"></div>
+  <div class="form-group"><label for="category">Category</label>
+    <select class="input" id="category" name="category"><option value="">All</option>{% for c in categories %}<option value="{{ c }}" {{ 'selected' if f.category == c }}>{{ c }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="location">Storage</label>
+    <select class="input" id="location" name="location"><option value="">All</option>{% for l in locations %}<option value="{{ l }}" {{ 'selected' if f.location == l }}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="status">Status</label>
+    <select class="input" id="status" name="status"><option value="">All</option>
+      {% for s, label in [('expired','Expired'),('critical','Critical (0-2 days)'),('soon','Expiring Soon (3-5)'),('upcoming','Upcoming (6-7)'),('safe','Safe (8+)')] %}<option value="{{ s }}" {{ 'selected' if f.status == s }}>{{ label }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="show">Show</label>
+    <select class="input" id="show" name="show">{% for v, l in [('active','Active'),('completed','Completed'),('all','All')] %}<option value="{{ v }}" {{ 'selected' if f.show == v }}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="sort">Sort by</label>
+    <select class="input" id="sort" name="sort">{% for v, l in [('expiration','Expiration date'),('purchase','Purchase date'),('name','Food name'),('category','Category')] %}<option value="{{ v }}" {{ 'selected' if f.sort == v }}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="form-group"><label for="dir">Order</label>
+    <select class="input" id="dir" name="dir"><option value="asc" {{ 'selected' if f.dir != 'desc' }}>Ascending</option><option value="desc" {{ 'selected' if f.dir == 'desc' }}>Descending</option></select></div>
+  <div class="btn-row"><button class="btn btn-primary" type="submit">Apply</button><a class="btn btn-ghost" href="{{ url_for('inventory.list_items') }}">Reset</a></div>
+</form>
+
+<section class="card table-card">
+{% if items %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Food Name</th><th>Category</th><th>Quantity</th><th>Purchased</th><th>Expires</th><th>Storage</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for i in items %}
+      {% set s = i.status %}
+      <tr class="row-{{ 'done' if i.is_completed else s.css }}">
+        <td data-label="Food"><a class="item-main" href="{{ url_for('inventory.view', item_id=i.id) }}">{{ thumb(i) }}<strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}</a></td>
+        <td data-label="Category">{{ i.category }}</td>
+        <td data-label="Quantity">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
+        <td data-label="Purchased">{{ i.purchase_date|d }}</td>
+        <td data-label="Expires">{{ i.expiration_date|d }}{% if not i.is_completed %}<small class="block days-{{ s.css }}">{{ s.days_text }}</small>{% endif %}</td>
+        <td data-label="Storage">{{ i.storage_location }}</td>
+        <td data-label="Status">{% if i.is_completed %}<span class="badge badge-done">Completed</span>{% else %}{{ badge(s) }}{% endif %}</td>
+        <td data-label="Actions" class="actions">
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.view', item_id=i.id) }}">View</a>
+          <a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.edit', item_id=i.id) }}">Edit</a>
+          <a class="btn btn-danger-ghost btn-sm" href="{{ url_for('inventory.delete', item_id=i.id) }}">Delete</a>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+{% elif filtered %}
+  {{ empty('🔍', 'No matches', 'No food matches those filters. Try resetting them.') }}
+{% else %}
+  {% call empty('🧺', 'Your inventory is empty', '') %}Add a grocery item to get started, or <a href="{{ url_for('inventory.add') }}">add your first one now</a>.{% endcall %}
+{% endif %}
+</section>
+{% endblock %}

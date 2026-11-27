@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ item.food_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Edit “{{ item.food_name }}”</h1><p class="muted">Quantity is the amount currently remaining. To record eating or throwing food away, use the Consumed / Discard actions so your analytics stay correct.</p></div></div>
+{% set submit_label = 'Save changes' %}{% set cancel_url = url_for('inventory.view', item_id=item.id) %}{% set quantity_hint = 'Quantity remaining' %}
+{% include "_food_form.html" %}
+{% endblock %}
