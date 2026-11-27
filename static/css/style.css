@@ -144,10 +144,11 @@ small, .small { font-size: .85rem; }
   stroke: currentColor;
   fill: none;
   line-height: 1;
+  overflow: hidden;   /* prevent SVG from expanding beyond its CSS size */
 }
-.icon-sm { width: var(--icon-sm);  height: var(--icon-sm);  }
-.icon-md { width: var(--icon-md);  height: var(--icon-md);  }
-.icon-lg { width: var(--icon-lg);  height: var(--icon-lg);  }
+.icon-sm { width: var(--icon-sm);  height: var(--icon-sm);  max-width: var(--icon-sm);  max-height: var(--icon-sm);  }
+.icon-md { width: var(--icon-md);  height: var(--icon-md);  max-width: var(--icon-md);  max-height: var(--icon-md);  }
+.icon-lg { width: var(--icon-lg);  height: var(--icon-lg);  max-width: var(--icon-lg);  max-height: var(--icon-lg);  }
 
 /* ---- App shell -------------------------------------------- */
 .nav-toggle { position: absolute; opacity: 0; pointer-events: none; }
@@ -430,19 +431,10 @@ small, .small { font-size: .85rem; }
 }
 .card-head a:hover { color: var(--ink); }
 
-/* Urgency: stamped corner on card — the ONE visual device */
+/* Urgency: subtle border tint only — no decorative corner stamp */
 .card-urgent {
   position: relative;
   border-color: var(--stamp);
-}
-.card-urgent::before {
-  content: '';
-  position: absolute;
-  top: 0; right: 0;
-  width: 0; height: 0;
-  border-style: solid;
-  border-width: 0 28px 28px 0;
-  border-color: transparent var(--stamp) transparent transparent;
 }
 
 /* Legacy border-left cards — kept for compatibility, now use stamp border */

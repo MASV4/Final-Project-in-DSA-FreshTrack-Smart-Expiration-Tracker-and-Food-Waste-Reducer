@@ -222,11 +222,7 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
 .notif-list .notif:last-child { border-bottom: 0; }
 .notif p { margin: .15rem 0 .1rem; font-size: .88rem; color: var(--ink-mid); }
 
-/* Colored left bar per urgency type */
-.notif { padding-left: .85rem; }
-.notif-expired, .notif-critical { border-left: 3px solid var(--stamp); }
-.notif-soon                     { border-left: 3px solid var(--orange); }
-.notif-upcoming, .notif-read    { border-left: 3px solid var(--rule); }
+/* No colored left bars — clean flat rows */
 
 /* ---- Item detail ------------------------------------------ */
 .detail-title { display: flex; align-items: center; gap: 1rem; }
