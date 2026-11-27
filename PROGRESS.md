@@ -145,7 +145,13 @@ round linecap/join. Define CSS tokens: `--icon-sm: 1rem`, `--icon-md: 1.25rem`, 
 - [x] Phase C: Replace all emoji/symbols — 86/86 tests pass
 - [x] Phase D: Root-cause broken layout — 86/86 tests pass
 - [x] Phase E: Repair pages — 86/86 tests pass
-- [ ] Final report
+- [x] Phase 2: Replace HTML entities with UTF-8 chars in Jinja contexts
+- [x] Phase 3: Layout fixes — consume_first, stat-grid, chart CSS, alert, Needs attention
+- [x] Phase 4: Select chevron, file-input button style
+- [x] Phase 5: font-mono, ink-mid readability, rec palette + collapse
+- [x] Phase 6: unit_label filter, unit singularization, copy fixes
+- [x] Phase 7: Chart figsize, tick size, xlim clip, palette tokens
+- [x] Final report
 
 ## Phase D findings summary
 
@@ -165,3 +171,7 @@ round linecap/join. Define CSS tokens: `--icon-sm: 1rem`, `--icon-md: 1.25rem`, 
 | `.status-label` + 5 variants | style.css | Designed but never used in templates |
 | `.dash-full` | dashboard.css | No template ever used it |
 | `.stat-icon` | dashboard.css | Emoji stat spans gone |
+
+## Phase F: Complete (Phases 2-7)
+
+All UI bugfix phases complete. Final test run: `108 passed in 28.18s`.
