@@ -27,7 +27,7 @@
           </div>
         </a>
       </td>
-      <td data-label="Qty" style="white-space:nowrap">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
+      <td data-label="Qty" style="white-space:nowrap">{{ i.quantity|qty }} {{ i.unit|unit_label(i.quantity) }}</td>
       <td data-label="Expired" style="white-space:nowrap">{{ i.expiration_date|d }}<br><small class="days-expired">{{ e.status.days_text }}</small></td>
       <td data-label="Actions" class="actions">
         <div style="display:inline-flex;gap:.25rem;flex-wrap:nowrap">
@@ -64,7 +64,7 @@
           </div>
         </a>
       </td>
-      <td data-label="Qty left" style="white-space:nowrap">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
+      <td data-label="Qty left" style="white-space:nowrap">{{ i.quantity|qty }} {{ i.unit|unit_label(i.quantity) }}</td>
       <td data-label="Expires" style="white-space:nowrap">{{ i.expiration_date|d }}<br><small class="days days-{{ e.status.css }}">{{ e.status.days_left }}</small></td>
       <td data-label="Priority" style="white-space:nowrap">{{ priority(e.status) }}</td>
       <td data-label="Actions" class="actions">{{ consume_buttons(i, url_for('expiration.consume_first')) }}</td>

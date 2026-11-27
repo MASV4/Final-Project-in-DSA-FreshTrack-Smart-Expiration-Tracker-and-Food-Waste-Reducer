@@ -148,7 +148,7 @@ def test_recommendations_use_real_data(app, auth_client, user):
         svc.discard(v, 1, "Spoiled")
     html = auth_client.get("/recommendations").get_data(as_text=True)
     assert "You already have Milk in your inventory" in html
-    assert "Your Lettuce is expiring soon" in html
+    assert "Lettuce: expiring soon" in html
     assert "frequently discard vegetables" in html
     assert "Spoiled" in html and "Check your storage" in html
     assert "buy more vegetables than you consume" in html.replace("purchase", "buy") or \

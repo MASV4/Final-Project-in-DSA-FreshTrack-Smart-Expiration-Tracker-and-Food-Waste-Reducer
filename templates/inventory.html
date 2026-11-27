@@ -36,7 +36,7 @@
       <tr class="row-{{ 'done' if i.is_completed else s.css }}">
         <td data-label="Food"><a class="item-main" href="{{ url_for('inventory.view', item_id=i.id) }}">{{ thumb(i) }}<strong>{{ i.food_name }}</strong> {{ sample_tag(i) }}</a></td>
         <td data-label="Category">{{ i.category }}</td>
-        <td data-label="Quantity">{{ i.quantity|qty }} {{ i.unit|lower }}</td>
+        <td data-label="Quantity">{{ i.quantity|qty }} {{ i.unit|unit_label(i.quantity) }}</td>
         <td data-label="Purchased">{{ i.purchase_date|d }}</td>
         <td data-label="Expires">{{ i.expiration_date|d }}{% if not i.is_completed %}<small class="block days-{{ s.css }}">{{ s.days_text }}</small>{% endif %}</td>
         <td data-label="Storage">{{ i.storage_location }}</td>

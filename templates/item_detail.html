@@ -17,10 +17,10 @@
     <dl class="details">
       <dt>Status</dt><dd>{% if item.is_completed %}<span class="badge badge-done">Completed</span>{% else %}{{ badge(s) }} {{ priority(s) }}{% endif %}</dd>
       {% if not item.is_completed %}<dt>Time left</dt><dd>{{ s.days_text }}</dd>{% endif %}
-      <dt>Quantity left</dt><dd>{{ item.quantity|qty }} {{ item.unit|lower }} <small class="muted">(of {{ item.initial_quantity|qty }} bought)</small></dd>
+      <dt>Quantity left</dt><dd>{{ item.quantity|qty }} {{ item.unit|unit_label(item.quantity) }} <small class="muted">(of {{ item.initial_quantity|qty }} bought)</small></dd>
       <dt>Purchased</dt><dd>{{ item.purchase_date|d }}</dd>
       <dt>Expires</dt><dd>{{ item.expiration_date|d }}</dd>
-      <dt>Estimated price</dt><dd>{{ item.estimated_price|money }} <small class="muted">({{ item.unit_price|money }} per {{ item.unit|lower|replace('kilograms','kg')|replace('pieces','piece') }})</small></dd>
+      <dt>Estimated price</dt><dd>{{ item.estimated_price|money }} <small class="muted">({{ item.unit_price|money }} per {{ item.unit|unit_label(1)|replace('kilograms','kg') }})</small></dd>
       <dt>Value remaining</dt><dd>{{ item.remaining_value|money }}</dd>
       <dt>Notes</dt><dd>{{ item.notes or '–' }}</dd>
     </dl>
@@ -45,7 +45,7 @@
   <h2>Activity for this item</h2>
   {% if history %}
   <div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Activity</th><th>Quantity</th><th>Value</th><th>Details</th></tr></thead><tbody>
-    {% for a in history %}<tr><td data-label="Date">{{ a.activity_date|dt }}</td><td data-label="Activity"><span class="badge badge-act-{{ a.activity_type }}">{{ a.activity_type|replace('_',' ')|capitalize }}</span></td><td data-label="Quantity">{{ a.quantity|qty }} {{ (a.unit or '')|lower }}</td><td data-label="Value">{{ a.estimated_value|money }}</td><td data-label="Details">{{ a.reason or '' }}</td></tr>{% endfor %}
+    {% for a in history %}<tr><td data-label="Date">{{ a.activity_date|dt }}</td><td data-label="Activity"><span class="badge badge-act-{{ a.activity_type }}">{{ a.activity_type|replace('_',' ')|capitalize }}</span></td><td data-label="Quantity">{{ a.quantity|qty }} {{ (a.unit or '')|unit_label(a.quantity) }}</td><td data-label="Value">{{ a.estimated_value|money }}</td><td data-label="Details">{{ a.reason or '' }}</td></tr>{% endfor %}
   </tbody></table></div>
   {% else %}<p class="muted">No activity recorded yet.</p>{% endif %}
 </section>

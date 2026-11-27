@@ -114,6 +114,29 @@ def _register_filters(app):
     def fmt_dt(v):
         return v.strftime("%b %d, %Y %I:%M %p") if v else "–"
 
+    def _unit_label(unit: str, qty) -> str:
+        """Return singular unit name when qty == 1, else lowercase plural."""
+        try:
+            q = float(qty)
+        except (TypeError, ValueError):
+            q = 0
+        singular_map = {
+            'liters': 'liter', 'litres': 'litre',
+            'milliliters': 'milliliter', 'millilitres': 'millilitre',
+            'kilograms': 'kilogram', 'grams': 'gram',
+            'pieces': 'piece', 'packs': 'pack', 'bags': 'bag',
+            'bottles': 'bottle', 'cans': 'can', 'jars': 'jar',
+            'boxes': 'box', 'bunches': 'bunch', 'heads': 'head',
+            'slices': 'slice', 'cups': 'cup', 'portions': 'portion',
+            'servings': 'serving', 'units': 'unit',
+        }
+        lower = unit.lower()
+        if abs(q) == 1.0:
+            return singular_map.get(lower, lower)
+        return lower
+
+    app.jinja_env.filters['unit_label'] = _unit_label
+
 
 def _register_errors(app):
     @app.errorhandler(404)

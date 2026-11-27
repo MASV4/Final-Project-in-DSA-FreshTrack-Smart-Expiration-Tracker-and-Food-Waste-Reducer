@@ -4,13 +4,13 @@
 {% block content %}
 <div class="page-head"><div class="detail-title">{{ thumb(item) }}<div>
   <h1>{{ 'Partially consumed' if mode == 'partial' else 'Discard food' }}: {{ item.food_name }}</h1>
-  <p class="muted">{{ item.quantity|qty }} {{ item.unit|lower }} available · expires {{ item.expiration_date|d }} {{ badge(status) }}</p></div></div></div>
+  <p class="muted">{{ item.quantity|qty }} {{ item.unit|unit_label(item.quantity) }} available · expires {{ item.expiration_date|d }} {{ badge(status) }}</p></div></div></div>
 
 <form method="post" class="card form-card narrow" novalidate>
   {{ form.hidden_tag() }}
   {% if request.args.get('next') %}<input type="hidden" name="next" value="{{ request.args.get('next') }}">{% endif %}
   {% if mode == 'partial' and status.is_expired %}<p class="callout warn">{{ icon('circle-x', size='sm') }} This item is past its date. Inspect it carefully; consider discarding it instead.</p>{% endif %}
-  {{ field(form.quantity, hint="Maximum: " ~ (item.quantity|qty) ~ " " ~ (item.unit|lower)) }}
+  {{ field(form.quantity, hint="Maximum: " ~ (item.quantity|qty) ~ " " ~ (item.unit|unit_label(item.quantity))) }}
   {% if mode == 'discard' %}{{ field(form.reason) }}
     <p class="hint">Estimated loss uses {{ item.unit_price|money }} per unit.</p>{% endif %}
   <div class="btn-row">

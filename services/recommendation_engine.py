@@ -59,7 +59,7 @@ def build(user_id: int, ref=None) -> dict:
                 f"Your {e.item.food_name} expires {when}. Use it first!"})
         elif s.key == "soon":
             out["prioritize"].append({"level": "warn", "text":
-                f"Your {e.item.food_name} is expiring soon ({s.days_left} days). "
+                f"{e.item.food_name}: expiring soon ({s.days_left} days). "
                 "Prioritize consuming it."})
         elif s.key == "upcoming":
             out["prioritize"].append({"level": "tip", "text":
@@ -96,7 +96,7 @@ def build(user_id: int, ref=None) -> dict:
         f = finished.get(cat)
         if f and f["n"] >= OVERBUY_MIN_ITEMS and f["unused"] / f["n"] >= OVERBUY_RATIO:
             out["overbuying"].append({"level": "warn", "text":
-                f"You bought {f['n']} {cat.lower()} items that have run their course, but about "
+                f"You bought {f['n']} items in {cat.lower()} that have run their course, but about "
                 f"{f['unused'] / f['n'] * 100:.0f}% of that food went unused. "
                 f"You purchase more {cat.lower()} than you consume."})
 

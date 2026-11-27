@@ -10,7 +10,7 @@
   <h2>{{title}}</h2>
   {% if items %}
   <ul class="rec-list">
-    {% for r in items[:collapse_after] if collapse_after else items %}
+    {% for r in (items[:collapse_after] if collapse_after else items) %}
     <li class="rec rec-{{r.level}}">{{r.text}}</li>
     {% endfor %}
   </ul>

@@ -20,7 +20,7 @@
           {{ thumb(e.item) }}
           <div>
             <strong>{{ e.item.food_name }}</strong> {{ sample_tag(e.item) }}
-            <small>{{ e.item.expiration_date|d }} &middot; {{ e.item.quantity|qty }} {{ e.item.unit|lower }} &middot; {{ e.item.storage_location }}</small>
+            <small>{{ e.item.expiration_date|d }} &middot; {{ e.item.quantity|qty }} {{ e.item.unit|unit_label(e.item.quantity) }} &middot; {{ e.item.storage_location }}</small>
           </div>
         </a>
         <div class="item-side">

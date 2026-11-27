@@ -6,7 +6,7 @@
   <a class="btn btn-ghost" href="{{ url_for('history.export', **export_query) }}">{{ icon('download', size='sm') }} Export CSV</a></div>
 
 {% if last %}
-<div class="card undo-bar"><div><strong>{{ icon('rotate-ccw', size='sm') }} Last action:</strong> {{ last.activity_type|replace('_',' ')|capitalize }} {{ last.quantity|qty }} {{ (last.unit or '')|lower }} of {{ last.food_name_snapshot }} <small class="muted">({{ last.activity_date|dt }})</small></div>
+<div class="card undo-bar"><div><strong>{{ icon('rotate-ccw', size='sm') }} Last action:</strong> {{ last.activity_type|replace('_',' ')|capitalize }} {{ last.quantity|qty }} {{ (last.unit or '')|unit_label(last.quantity) }} of {{ last.food_name_snapshot }} <small class="muted">({{ last.activity_date|dt }})</small></div>
 <form method="post" action="{{ url_for('history.undo') }}">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit">Undo last action</button></form></div>
 {% endif %}
 <form method="get" class="card filter-bar">
