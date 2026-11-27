@@ -4,16 +4,25 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Flask / app runtime
+# Environment / secrets
+.env
 instance/
+
+# Database and runtime data
 database/*.db
 uploads/*
 !uploads/.gitkeep
 generated_charts/*
 !generated_charts/.gitkeep
+static/charts/
 
 # Tests
 .pytest_cache/
+
+# Work-in-progress / notes
+PROGRESS.md
+docs/fix/
+wip.diff
 
 # Scratch files
 _ps_*.txt
