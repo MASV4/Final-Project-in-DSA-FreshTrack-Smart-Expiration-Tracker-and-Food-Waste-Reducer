@@ -12,6 +12,10 @@
   margin-bottom: .35rem;
 }
 
+/* Space between last field and submit button */
+.form-group + .btn,
+.form-group + button.btn { margin-top: .25rem; }
+
 .input,
 select.input,
 textarea.input {

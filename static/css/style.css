@@ -320,8 +320,18 @@ small, .small { font-size: .85rem; }
   padding-bottom: 1.25rem;
   border-bottom: 1px solid var(--rule);
 }
-.page-head p { margin: .25rem 0 0; }
-.section-title { margin: 2rem 0 .75rem; }
+.page-head p { margin: .25rem 0 0; color: var(--ink-faint); font-size: .9rem; }
+.page-head h1 { margin-bottom: 0; }
+.section-title {
+  margin: 2rem 0 .75rem;
+  font-family: var(--font-body);
+  font-style: normal;
+  font-weight: 600;
+  font-size: .78rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
 
 /* ---- Buttons ---------------------------------------------- */
 .btn {
@@ -372,6 +382,21 @@ small, .small { font-size: .85rem; }
   border-radius: var(--radius);
   padding: 1.25rem 1.4rem;
   margin-bottom: 1.25rem;
+}
+/* Card headings: body font, non-italic — serif italic is for page-level sections */
+.card h2 {
+  font-family: var(--font-body);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: -.01em;
+  color: var(--ink);
+}
+.card h3 {
+  font-family: var(--font-body);
+  font-style: normal;
+  font-weight: 600;
+  font-size: .93rem;
 }
 .card-head {
   display: flex;
@@ -571,6 +596,10 @@ small, .small { font-size: .85rem; }
   background: var(--white);
   border: 1px solid var(--rule);
   padding: 2.25rem 2rem;
+}
+.auth-card h1 {
+  font-size: 1.6rem;
+  margin-bottom: .4rem;
 }
 .auth-links { text-align: center; margin: 1rem 0 0; font-size: .9rem; }
 

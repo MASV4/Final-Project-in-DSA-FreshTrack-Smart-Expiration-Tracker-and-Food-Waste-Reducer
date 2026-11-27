@@ -276,7 +276,7 @@ a.stat:hover { background: var(--paper-dark); color: inherit; }
 
 /* ---- Tables ----------------------------------------------- */
 .table-card { padding: 1.25rem 0 0; overflow: hidden; }
-.table-card > h2 { padding: 0 1.4rem; }
+.table-card > h2 { padding: 0 1.4rem; margin-bottom: .75rem; }
 .table-wrap { overflow-x: auto; }
 
 .table { width: 100%; border-collapse: collapse; font-size: .9rem; }

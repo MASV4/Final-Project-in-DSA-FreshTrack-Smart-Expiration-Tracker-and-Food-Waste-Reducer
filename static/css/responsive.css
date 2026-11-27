@@ -34,14 +34,15 @@
   }
   .topbar .brand { flex: 1; }
   .hamburger {
-    font-size: 1.3rem;
+    display: flex;
+    align-items: center;
     cursor: pointer;
-    padding: .2rem .5rem;
+    padding: .3rem .5rem;
     border: 1px solid var(--rule);
     line-height: 1;
-    font-family: var(--font-body);
     background: var(--white);
     border-radius: var(--radius);
+    color: var(--ink);
   }
   .nav-toggle:focus-visible ~ .topbar .hamburger { outline: 2px solid var(--ink); }
   .topbar-add {
@@ -52,9 +53,8 @@
     display: grid;
     place-items: center;
     text-decoration: none;
-    font-weight: 700;
-    font-size: 1.2rem;
     border-radius: var(--radius);
+    flex: none;
   }
 
   .sidebar {
